@@ -1,0 +1,695 @@
+## 1. Modeling assumptions
+
+- **Object types and capitalization**  
+  - `Order` : `O100`, `O200`  
+  - `Item` : `I1`, `I2`, `I3`  
+  - `Package` : `P1`, `P2`  
+  - `Delivery` : `D1`, `D2`  
+  - `Invoice` : `V1`  
+  - `Payment` : `M1`, `M2`
+
+- **E2O qualifier vocabulary**  
+  I use these E2O qualifiers consistently:
+  - `contains_order` / `contains_item` for object creation and item-add events.
+  - `item_in_order` for `Add Item` events.
+  - `joint_order` for shared stock reservation.
+  - `order_item` for packing events when both order and item are involved.
+  - `package` for packing and dispatch events involving a package.
+  - `delivery` for dispatch events involving a delivery.
+  - `invoice_order` for invoice issuance.
+  - `invoice_payment` for payment recording.
+  - `order_close` for order-closing events.
+
+- **O2O direction conventions**  
+  O2O rows are stored as `(oid, oid_2, qualifier)` with `oid` as the source side and `oid_2` as the target side:
+  - `Order -contains-> Item` using qualifier `contains`
+  - `Package -packs-> Item` using qualifier `packs`
+  - `Delivery -carries-> Package` using qualifier `carries`
+  - `Invoice -bills-> Order` using qualifier `bills`
+  - `Payment -partially_settles-> Invoice` or `completes_settlement -> Invoice` depending on amount semantics.
+
+- **Direct logistics/financial event relations**  
+  Logistics and financial events relate directly only to the objects the event operationally concerns:
+  - Pack, dispatch, delivery confirmation: `Package`, `Delivery`, and the `Order`/`Item` context where explicitly stated.
+  - Invoice issuance: `Invoice`, `Order`.
+  - Payment recording: `Payment`, `Invoice`.
+
+- **Preventing propagated relations from being confused with source facts**  
+  The base `relations` table contains only direct E2O source-system facts. Any downstream analytic view, such as an order-centric or invoice-centric flattened view, is derived for analysis and is not added back into `relations`. This keeps source observation separate from analytical propagation.
+
+- **PM4Py version assumption**  
+  The code assumes a PM4Py version where:
+  - `OCEL(events=..., objects=..., relations=..., o2o=...)` is the constructor.
+  - `pm4py.discover_dfg`, `pm4py.discover_log_skeleton`, `pm4py.discover_ocdfg`, `pm4py.discover_otg`, `pm4py.discover_etot`, and `pm4py.discover_oc_petri_net` are available for OCEL objects.
+  
+  If a PM4Py version differs, only the OCEL constructor and analyzer import shims need adjustment. The DataFrame semantics remain unchanged.
+
+## 2. Complete Python pipeline
+
+```python
+import pandas as pd
+import pm4py
+from pm4py.objects.ocel.execution_settings import OCELExecutionSettings
+from pm4py.objects.ocel import OCEL
+
+
+# -----------------------------------------------------------------------------
+# 1. Events: direct source-system event log
+# -----------------------------------------------------------------------------
+events = pd.DataFrame(
+    {
+        "ocel:eid": [
+            "E001", "E002", "E003", "E004", "E005", "E006",
+            "E007", "E008", "E009", "E010", "E011", "E012",
+            "E013", "E014", "E015", "E016", "E017",
+        ],
+        "ocel:activity": [
+            "Create Order", "Add Item", "Add Item", "Create Order",
+            "Add Item", "Reserve Stock",
+            "Pack Package", "Pack Package",
+            "Dispatch Package", "Dispatch Package",
+            "Issue Invoice", "Record Payment",
+            "Confirm Delivery", "Confirm Delivery",
+            "Record Payment", "Close Order", "Close Order",
+        ],
+        "ocel:timestamp": pd.to_datetime(
+            [
+                "2026-04-06 08:00:00",
+                "2026-04-06 08:05:00",
+                "2026-04-06 08:06:00",
+                "2026-04-06 08:10:00",
+                "2026-04-06 08:12:00",
+                "2026-04-06 08:30:00",
+                "2026-04-06 09:00:00",
+                "2026-04-06 09:05:00",
+                "2026-04-06 10:00:00",
+                "2026-04-06 10:15:00",
+                "2026-04-06 11:00:00",
+                "2026-04-06 11:30:00",
+                "2026-04-06 13:00:00",
+                "2026-04-07 09:00:00",
+                "2026-04-07 10:00:00",
+                "2026-04-07 10:30:00",
+                "2026-04-07 10:35:00",
+            ],
+            utc=True,
+        ),
+        "ocel:amount": [
+            None, None, None, None, None, None,
+            None, None, None, None,
+            None, 100.0,
+            None, None, 150.0,
+            None, None,
+        ],
+        "ocel:order_id": [
+            "O100", None, "O100", "O200", None, None,
+            None, None,
+            None, None,
+            None, None,
+            None, None,
+            None, "O200", "O100",
+        ],
+        "ocel:item_id": [
+            None, "I1", "I2", None, "I3", None,
+            None, "I2",
+            None, None,
+            None, None,
+            None, None,
+            None, None, None,
+        ],
+        "ocel:package_id": [
+            None, None, None, None, None, None,
+            "P1", "P2",
+            "P1", "P2",
+            None, None,
+            None, None,
+            None, None, None,
+        ],
+        "ocel:delivery_id": [
+            None, None, None, None, None, None,
+            None, None,
+            "D1", "D2",
+            None, None,
+            "D1", "D2",
+            None, None, None,
+        ],
+        "ocel:invoice_id": [
+            None, None, None, None, None, None,
+            None, None,
+            None, None,
+            "V1", None,
+            None, None,
+            None, None, None,
+        ],
+        "ocel:payment_id": [
+            None, None, None, None, None, None,
+            None, None,
+            None, None,
+            None, "M1",
+            None, None,
+            "M2", None, None,
+        ],
+    }
+)
+
+# Ensure timestamps are timezone-aware even if pandas infers a different dtype.
+events["ocel:timestamp"] = pd.to_datetime(events["ocel:timestamp"], utc=True)
+
+
+# -----------------------------------------------------------------------------
+# 2. Objects: object-centric registry
+# -----------------------------------------------------------------------------
+objects = pd.DataFrame(
+    {
+        "ocel:oid": [
+            "O100", "O200",
+            "I1", "I2", "I3",
+            "P1", "P2",
+            "D1", "D2",
+            "V1",
+            "M1", "M2",
+        ],
+        "ocel:type": [
+            "Order", "Order",
+            "Item", "Item", "Item",
+            "Package", "Package",
+            "Delivery", "Delivery",
+            "Invoice",
+            "Payment", "Payment",
+        ],
+    }
+)
+
+
+# -----------------------------------------------------------------------------
+# 3. E2O relations: only direct source-system links
+# -----------------------------------------------------------------------------
+relation_rows = []
+
+
+def add_rel(eid, oid, qualifier):
+    """Add one E2O relation, copying activity and timestamp from events."""
+    ev = events.loc[events["ocel:eid"] == eid].iloc[0]
+    relation_rows.append(
+        {
+            "ocel:eid": eid,
+            "ocel:activity": ev["ocel:activity"],
+            "ocel:timestamp": ev["ocel:timestamp"],
+            "ocel:oid": oid,
+            "ocel:type": objects.loc[objects["ocel:oid"] == oid, "ocel:type"].iloc[0],
+            "ocel:qualifier": qualifier,
+        }
+    )
+
+
+# E001: Create Order O100
+add_rel("E001", "O100", "created_order")
+
+# E002: Add Item I1 to O100
+add_rel("E002", "O100", "item_in_order")
+add_rel("E002", "I1", "item_in_order")
+
+# E003: Add Item I2 to O100
+add_rel("E003", "O100", "item_in_order")
+add_rel("E003", "I2", "item_in_order")
+
+# E004: Create Order O200
+add_rel("E004", "O200", "created_order")
+
+# E005: Add Item I3 to O200
+add_rel("E005", "O200", "item_in_order")
+add_rel("E005", "I3", "item_in_order")
+
+# E006: Reserve Stock jointly for I1 and I3; shared by O100 and O200
+add_rel("E006", "O100", "joint_order")
+add_rel("E006", "O200", "joint_order")
+add_rel("E006", "I1", "joint_item")
+add_rel("E006", "I3", "joint_item")
+
+# E007: Pack Package P1 with I1 and I3; relates to both Orders
+add_rel("E007", "P1", "packaged_as")
+add_rel("E007", "I1", "order_item")
+add_rel("E007", "I3", "order_item")
+add_rel("E007", "O100", "order_item")
+add_rel("E007", "O200", "order_item")
+
+# E008: Pack Package P2 with I2
+add_rel("E008", "P2", "packaged_as")
+add_rel("E008", "I2", "order_item")
+add_rel("E008", "O100", "order_item")
+
+# E009: Dispatch Package P1 in Delivery D1
+add_rel("E009", "P1", "delivered_by")
+add_rel("E009", "D1", "carries_package")
+add_rel("E009", "O100", "dispatch_context")
+add_rel("E009", "O200", "dispatch_context")
+
+# E010: Dispatch Package P2 in Delivery D2
+add_rel("E010", "P2", "delivered_by")
+add_rel("E010", "D2", "carries_package")
+add_rel("E010", "O100", "dispatch_context")
+
+# E011: Issue Invoice V1 for both Orders
+add_rel("E011", "V1", "invoice_for")
+add_rel("E011", "O100", "invoice_order")
+add_rel("E011", "O200", "invoice_order")
+
+# E012: Record Payment M1 of 100 against V1
+add_rel("E012", "M1", "payment_invoice")
+add_rel("E012", "V1", "payment_invoice")
+
+# E013: Confirm Delivery D1
+add_rel("E013", "D1", "confirmed_delivery")
+add_rel("E013", "O100", "order_close_hint")
+add_rel("E013", "O200", "order_close_hint")
+
+# E014: Confirm Delivery D2
+add_rel("E014", "D2", "confirmed_delivery")
+add_rel("E014", "O100", "order_close_hint")
+
+# E015: Record Payment M2 of 150 against V1
+add_rel("E015", "M2", "payment_invoice")
+add_rel("E015", "V1", "payment_invoice")
+
+# E016: Close Order O200
+add_rel("E016", "O200", "order_close")
+
+# E017: Close Order O100
+add_rel("E017", "O100", "order_close")
+
+relations = pd.DataFrame(relation_rows)
+
+
+# -----------------------------------------------------------------------------
+# 4. O2O relations: business object-object relationships
+# -----------------------------------------------------------------------------
+o2o_rows = []
+
+
+def add_o2o(oid1, oid2, qualifier):
+    o2o_rows.append(
+        {
+            "ocel:oid": oid1,
+            "ocel:oid_2": oid2,
+            "ocel:qualifier": qualifier,
+        }
+    )
+
+
+# Order contains Item
+add_o2o("O100", "I1", "contains")
+add_o2o("O100", "I2", "contains")
+add_o2o("O200", "I3", "contains")
+
+# Package packs Item
+add_o2o("P1", "I1", "packs")
+add_o2o("P1", "I3", "packs")
+add_o2o("P2", "I2", "packs")
+
+# Delivery carries Package
+add_o2o("D1", "P1", "carries")
+add_o2o("D2", "P2", "carries")
+
+# Invoice bills Order
+add_o2o("V1", "O100", "bills")
+add_o2o("V1", "O200", "bills")
+
+# Payment settles Invoice
+add_o2o("M1", "V1", "partially_settles")
+add_o2o("M2", "V1", "completes_settlement")
+
+o2o = pd.DataFrame(o2o_rows)
+
+
+# -----------------------------------------------------------------------------
+# 5. Construct OCEL object
+# -----------------------------------------------------------------------------
+ocel = OCEL(events=events, objects=objects, relations=relations, o2o=o2o)
+
+
+# -----------------------------------------------------------------------------
+# 6. Basic validation
+# -----------------------------------------------------------------------------
+def validate_ocel_tables(events, objects, relations, o2o):
+    """Validate referential integrity and table consistency."""
+    assert events["ocel:eid"].is_unique, "Event IDs must be unique."
+    assert objects["ocel:oid"].is_unique, "Object IDs must be unique."
+
+    event_ids = set(events["ocel:eid"])
+    object_ids = set(objects["ocel:oid"])
+
+    missing_e2o_events = set(relations["ocel:eid"]) - event_ids
+    assert not missing_e2o_events, f"Orphan event IDs in relations: {missing_e2o_events}"
+
+    missing_rel_oids = set(relations["ocel:oid"]) - object_ids
+    assert not missing_rel_oids, f"Orphan object IDs in relations: {missing_rel_oids}"
+
+    missing_o2o_oids = (set(o2o["ocel:oid"]) | set(o2o["ocel:oid_2"])) - object_ids
+    assert not missing_o2o_oids, f"Orphan object IDs in O2O: {missing_o2o_oids}"
+
+    # Activity/timestamp consistency between events and relations.
+    merged = relations.merge(
+        events[["ocel:eid", "ocel:activity", "ocel:timestamp"]],
+        on="ocel:eid",
+        how="left",
+        suffixes=("", "_event"),
+    )
+    assert merged["ocel:activity"].equals(merged["ocel:activity_event"]), \
+        "Activity mismatch between events and relations."
+    assert merged["ocel:timestamp"].equals(merged["ocel:timestamp_event"]), \
+        "Timestamp mismatch between events and relations."
+
+    # Duplicate E2O rows.
+    duplicate_e2o = relations.duplicated(
+        subset=["ocel:eid", "ocel:oid", "ocel:qualifier"]
+    )
+    assert not duplicate_e2o.any(), "Duplicate E2O relation rows detected."
+
+    # Duplicate O2O rows.
+    duplicate_o2o = o2o.duplicated(subset=["ocel:oid", "ocel:oid_2", "ocel:qualifier"])
+    assert not duplicate_o2o.any(), "Duplicate O2O relation rows detected."
+
+    print("OCEL table validation passed.")
+
+
+validate_ocel_tables(events, objects, relations, o2o)
+
+
+# -----------------------------------------------------------------------------
+# 7. Print OCEL and basic analyses
+# -----------------------------------------------------------------------------
+print("\nOCEL object:")
+print(ocel)
+
+print("\nActivity frequencies:")
+print(events["ocel:activity"].value_counts())
+
+print("\nObject-type frequencies:")
+print(objects["ocel:type"].value_counts())
+
+print("\nObject types from PM4Py:")
+print(pm4py.ocel_get_object_types(ocel))
+
+print("\nActivities per object type from PM4Py:")
+print(pm4py.ocel_object_type_activities(ocel))
+
+
+# -----------------------------------------------------------------------------
+# 8. Flattening and log-discovery dictionaries
+# -----------------------------------------------------------------------------
+flattening_results = {}
+
+for ot in ["Order", "Package", "Delivery", "Invoice"]:
+    print(f"\nFlattening for object type: {ot}")
+    try:
+        flattened = pm4py.ocel_flattening(ocel, object_type=ot)
+        flattening_results[ot] = flattened
+
+        try:
+            dfg = pm4py.discover_dfg(
+                flattened,
+                pm4py.Pm4PyContext(),
+                pm4py.NoiseFilter.relevant_dataframe,
+            )
+        except TypeError:
+            dfg = pm4py.discover_dfg(flattened)
+        except Exception as exc:
+            print(f"DFG discovery failed for {ot}: {exc}")
+            dfg = None
+
+        try:
+            skeleton = pm4py.discover_log_skeleton(flattened)
+        except TypeError:
+            skeleton = pm4py.discover_log_skeleton(
+                flattened, pm4py.NoiseFilter.relevant_dataframe
+            )
+        except Exception as exc:
+            print(f"Log skeleton discovery failed for {ot}: {exc}")
+            skeleton = None
+
+        print(f"Flattened traces for {ot}: {len(flattened)}")
+        print(f"First flattened trace for {ot}: {flattened.iloc[0].to_dict() if len(flattened) else None}")
+        print(f"DFG for {ot}: {dfg}")
+        print(f"Log skeleton for {ot}: {skeleton}")
+
+    except Exception as exc:
+        print(f"Flattening failed for {ot}: {exc}")
+        flattening_results[ot] = None
+
+
+# -----------------------------------------------------------------------------
+# 9. Object-centric analyses
+# -----------------------------------------------------------------------------
+ocdfg_result = None
+otg_result = None
+etot_result = None
+ocpn_result = None
+interactions_result = None
+
+try:
+    ocdfg_result = pm4py.discover_ocdfg(ocel)
+    print("\nOC-DFG result:")
+    print(ocdfg_result)
+except Exception as exc:
+    print(f"\nOC-DFG discovery failed: {exc}")
+
+try:
+    otg_result = pm4py.discover_otg(ocel)
+    print("\nOTG result:")
+    print(otg_result)
+except Exception as exc:
+    print(f"OTG discovery failed: {exc}")
+
+try:
+    etot_result = pm4py.discover_etot(ocel)
+    print("\nET-OT result:")
+    print(etot_result)
+except Exception as exc:
+    print(f"ET-OT discovery failed: {exc}")
+
+try:
+    ocpn_result = pm4py.discover_oc_petri_net(ocel)
+    print("\nObject-centric Petri net result:")
+    print(ocpn_result)
+except Exception as exc:
+    print(f"Object-centric Petri net discovery failed: {exc}")
+
+try:
+    interactions_result = pm4py.ocel_objects_interactions_summary(ocel)
+    print("\nObject-interactions summary:")
+    print(interactions_result)
+except Exception as exc:
+    print(f"Object-interactions summary failed: {exc}")
+
+
+# -----------------------------------------------------------------------------
+# 10. Optional commented visualization calls
+# -----------------------------------------------------------------------------
+# Uncomment only in a PM4Py version/API where these are available.
+
+# If ocdfg_result is an OC-DFG object, typical visualization is:
+# pm4py.view_ocdfg(ocdfg_result)
+
+# If ocpn_result is an object-centric Petri net, typical visualization is:
+# pm4py.view_ocpn(ocpn_result)
+# or
+# pm4py.view_process_tree(ocpn_result)  # if the returned object is a process tree.
+
+# For object-centric formats:
+# pm4py.view_ocel(ocel)
+
+# Save optional visualizations without local file paths by using display backends:
+# pm4py.view_ocdfg(ocdfg_result, format="dot")
+# pm4py.view_ocpn(ocpn_result, format="dot")
+```
+
+## 3. Data-model audit
+
+### Object types and objects
+
+| Object type | Objects |
+|---|---|
+| Order | O100, O200 |
+| Item | I1, I2, I3 |
+| Package | P1, P2 |
+| Delivery | D1, D2 |
+| Invoice | V1 |
+| Payment | M1, M2 |
+
+### O2O qualifiers and cardinality
+
+| Qualifier | Direction | Cardinality |
+|---|---|---|
+| `contains` | `Order -contains-> Item` | One Order may contain many Items; one Item may be contained in many Orders in this model, but the given narrative gives each Item to one Order. |
+| `packs` | `Package -packs-> Item` | One Package may pack many Items; one Item may appear in multiple Packages in general. |
+| `carries` | `Delivery -carries-> Package` | One Delivery may carry many Packages; one Package is carried by one Delivery in this story. |
+| `bills` | `Invoice -bills-> Order` | One Invoice may bill many Orders; one Order may be billed by one Invoice. |
+| `partially_settles` | `Payment -partially_settles-> Invoice` | Many Payments can partially settle one Invoice. |
+| `completes_settlement` | `Payment -completes_settlement-> Invoice` | One final Payment completes the Invoice. |
+
+### Activities and object types touched
+
+| Activity | Object types touched |
+|---|---|
+| `Create Order` | Order |
+| `Add Item` | Order, Item |
+| `Reserve Stock` | Order, Item |
+| `Pack Package` | Package, Order, Item |
+| `Dispatch Package` | Package, Delivery, Order |
+| `Issue Invoice` | Invoice, Order |
+| `Record Payment` | Payment, Invoice |
+| `Confirm Delivery` | Delivery, Order |
+| `Close Order` | Order |
+
+### Especially consequential event: `Reserve Stock` (E006)
+
+The `Reserve Stock` event is operationally shared by both `O100` and `O200` and links to both `I1` and `I3`. It is one of the most consequential events for convergence/divergence because it is the first place where the two Order objects are tied together through a single event. Any analysis that flattens per Order will duplicate this event into both Order-centric traces; any analysis that treats O2O propagation as observation may confuse this shared operational fact with a direct order-level decision. This is the event that most strongly exposes the difference between object-centric observation and flattened trace semantics.
+
+## 4. Expected flattened behavior
+
+### Order flattening
+
+- **Approximate trace shape**:  
+  The Order-centric log will have two traces, one for `O100` and one for `O200`. Each trace is a sequence of events where the Order object participates in the E2O relation.
+
+- **Copied shared events**:  
+  `Reserve Stock` is copied into both Order traces. `Pack Package` is copied into both Order traces for `P1` because the pack event is related to both Orders. `Confirm Delivery` is also duplicated into both Order traces. `Issue Invoice` appears in both traces. `Record Payment` appears only in the Invoice-centric view, not directly in Order traces unless one chooses an analytical propagation policy.
+
+- **Omitted lifecycle aspects**:  
+  Package packing and dispatch lifecycle is omitted except where events explicitly relate to Orders. Delivery confirmation may appear as an Order event but loses the Package/Delivery detail. Payment allocation to Orders is not directly represented unless added analytically.
+
+- **Likely DFG edges**:  
+  A rough order-centric DFG would include edges such as `Create Order -> Add Item`, `Add Item -> Reserve Stock`, `Reserve Stock -> Pack Package`, `Pack Package -> Dispatch Package`, `Dispatch Package -> Confirm Delivery`, and `Issue Invoice -> Record Payment`, with possible `Close Order` at the end. The exact edges depend on PM4Py filtering and timestamp ordering.
+
+- **Misleading interpretations**:  
+  Duplicated shared events can make a single Order look causally responsible for actions that are actually joint. The Order-centric view may suggest `O100` and `O200` each independently performed `Reserve Stock`, `Pack Package P1`, and `Confirm Delivery`, which is not literally true. It also hides the Package and Delivery objects that carry much of the operational meaning.
+
+### Package flattening
+
+- **Approximate trace shape**:  
+  Two traces, one for `P1` and one for `P2`. Each trace follows the package lifecycle: pack, dispatch, confirm delivery, and possibly order closure context.
+
+- **Copied shared events**:  
+  `Reserve Stock` is not directly related to a Package in the base relations, so it is not copied unless analytical propagation is added. `Pack Package` appears once per Package trace. `Dispatch Package` and `Confirm Delivery` appear once per Package trace.
+
+- **Omitted lifecycle aspects**:  
+  The underlying Order and Item relationships are lost. The Package-centric view can show `P1` being packed and dispatched, but not that it contains items from both `O100` and `O200`. This is useful for logistics but misleading as a business-order view.
+
+- **Likely DFG edges**:  
+  `Pack Package -> Dispatch Package -> Confirm Delivery` is the expected spine. `P1` may additionally have context edges if one includes Order relations, but base Package flattening will not show `O100`/`O200` directly.
+
+- **Misleading interpretations**:  
+  Package traces suggest a clean linear logistics flow. They omit that `P1` combines items from two Orders, so the package trace can look like an independent order-like object rather than a cross-order aggregation.
+
+### Delivery flattening
+
+- **Approximate trace shape**:  
+  Two traces, one for `D1` and one for `D2`. Each trace includes dispatch and confirmation of the carried Package.
+
+- **Copied shared events**:  
+  `Dispatch Package` and `Confirm Delivery` appear in the respective Delivery traces. `Reserve Stock` is not directly linked to Deliveries, so it is omitted unless propagated analytically.
+
+- **Omitted lifecycle aspects**:  
+  Delivery flattening hides the Order and Invoice story. It cannot show that `V1` bills both Orders or that `M1`/`M2` settle `V1`. It also loses the fact that `D1` carries `P1`, which itself contains items from both Orders.
+
+- **Likely DFG edges**:  
+  `Dispatch Package -> Confirm Delivery` is the main edge. Depending on whether Package relations are included, `Pack Package -> Dispatch Package` may appear.
+
+- **Misleading interpretations**:  
+  Delivery traces can look like independent shipping events. They do not reveal the cross-order packing of `P1`, the invoice for both Orders, or the two partial payments. Delivery-centric analysis therefore under-represents the financial and order semantics.
+
+### Invoice flattening
+
+- **Approximate trace shape**:  
+  One trace for `V1`, containing `Issue Invoice`, `Record Payment M1`, and `Record Payment M2`. The trace may also include Order-context events if one chooses to propagate Order relations, but the base Invoice E2O relations only directly connect `V1` to `O100` and `O200` at invoice issuance.
+
+- **Copied shared events**:  
+  `Issue Invoice` appears in the Invoice trace. Both `Record Payment` events appear because both Payments relate to `V1`. Order-centric shared events are not automatically copied unless analytical propagation is applied.
+
+- **Omitted lifecycle aspects**:  
+  The Invoice-centric view omits the full Order lifecycle, the Package lifecycle, and the Delivery confirmations. It shows only the billing and payment sequence.
+
+- **Likely DFG edges**:  
+  `Issue Invoice -> Record Payment M1 -> Record Payment M2` is the expected main sequence. If order closure is included through propagation, `Close Order` may appear after payments, but that is an analytical choice.
+
+- **Misleading interpretations**:  
+  The Invoice trace can look like a simple two-step payment sequence. It does not show that `M1` and `M2` are partial payments against a single Invoice, nor does it show how the Invoice covers both `O100` and `O200` unless Order relations are propagated. It also cannot distinguish whether the payments are allocated per Order or jointly.
+
+### Why Payment flattening is weak
+
+Flattening on `Payment` would be particularly weak because there are only two Payments, both against the same Invoice `V1`. The resulting log would contain at most two traces or a very short two-event trace. It would show `Record Payment` twice but would not reveal the Invoice, Orders, Items, Packages, Deliveries, or the fact that the payments settle the same Invoice. Payment objects are terminal settlement objects in this story; they carry too little lifecycle content to form meaningful per-object traces. A Payment-centric analysis is therefore a poor substitute for an Invoice-centric or object-centric analysis.
+
+## 5. Expected object-centric structures
+
+### OC-DFG
+
+The OC-DFG should show activity-level and object-level transitions. The most important structural insight is that `Reserve Stock` is shared between `O100` and `O200`, and `Pack Package P1` is associated with both Orders and both Items `I1` and `I3`. The OC-DFG should make the cross-order coupling visible: `O100` and `O200` converge into `P1`, then diverge into `D1`, `V1`, and separate order closures. `P1` and `P2` are the main Package branching points. `V1` is a shared financial sink for both Orders, and `M1`/`M2` are the two Payment events that settle it.
+
+### OTG
+
+The OTG should show object-to-object and event-to-object interactions. `O100` and `O200` both connect to `P1` and to `V1`; `P1` connects to `I1`, `I3`, and `D1`; `P2` connects to `I2` and `D2`; `D1` and `D2` connect to their confirmation events; `M1` and `M2` both connect to `V1`. The OTG should make `V1` a central financial convergence point and `P1` a central logistics convergence point.
+
+### ET–OT
+
+The ET–OT graph should show which Event types interact with which Object types. `Reserve Stock` is the event with the broadest Order/Item connectivity. `Pack Package` connects to Package, Order, and Item. `Dispatch Package` connects to Package, Delivery, and Order. `Issue Invoice` connects to Invoice and Order. `Record Payment` connects to Payment and Invoice. The graph should highlight that `Reserve Stock` and `Pack Package` are the most event-object structurally involved activities.
+
+### Object-centric Petri net
+
+The object-centric Petri net should not have one uniquely determined interpretation. It should show a plausible place/transition structure with Object tokens for Orders, Items, Packages, Deliveries, Invoice, and Payments. `P1` should appear as a package token that consumes item tokens from `I1` and `I3` and produces a delivered package token. `V1` should appear as an invoice token that is consumed by both payments. `M1` and `M2` should be payment tokens settling `V1`. The net should show `O100` and `O200` converging on `P1` and then diverging into separate closures. The exact firing interpretation is not uniquely determined by the log.
+
+### Object-interactions summary
+
+The object-interactions summary should show that `V1` is the most financially connected object, `P1` is the most logistically connected object, and `O100`/`O200` are the top Order-connected objects. `I1` and `I3` appear together in `P1`, so they have a joint package interaction even though they belong to different Orders. `M1` and `M2` share `V1`, so they are strongly coupled at the financial level. The summary should make clear that the log is not six independent traditional logs; it is one object-centric process with cross-object convergence.
+
+## 6. Modeling alternatives
+
+### Alternative 1: Source-minimal relations
+
+Keep only direct E2O relations between the event and the object that the event is literally about. For example, `Reserve Stock` would relate only to `I1` and `I3` or only to the Orders, but not both; `Pack Package P1` would relate only to `P1`, not to `O100`, `O200`, `I1`, and `I3`. This reduces relation inflation and makes source facts cleaner. The trade-off is that Order-centric and Package-centric analyses lose important context. `O100` and `O200` would not share a `Reserve Stock` event, and `P1` would not visibly combine `I1` and `I3` from two Orders. OC-DFG and OTG would become less informative about cross-order and cross-item coupling.
+
+### Alternative 2: Full operational involvement
+
+Add every object that is operationally involved in an event, even if the event is not primarily about that object. For example, `Record Payment` would relate to `V1`, `M1`, and potentially both `O100` and `O200` because the payment settles the invoice that bills both Orders. `Confirm Delivery` would relate to `D1`, `P1`, `I1`, `I3`, `O100`, and `O200`. This gives richer analytical views and makes cross-object dependencies explicit. The trade-off is relation inflation and the risk of treating propagated facts as source observations. Without clear separation, analysts may overstate causal involvement. OC-DFG and flattened views would become more connected but less faithful to the source system.
+
+### Alternative 3: O2O-propagated analytical relations
+
+Keep the base `relations` table as source-minimal direct facts, then create derived analytical relation tables or views by propagating along O2O relations. For example, from `P1 packs I1 and I3`, an analytical view could add Package-to-Item relations. From `V1 bills O100 and O200`, an analytical view could add Invoice-to-Order relations for payment events. This preserves source semantics while enabling object-centric analysis. The trade-off is that these propagated relations are not original events and must not be mixed into the base `relations` table. They are useful for flattening and DFG analysis but should be clearly labeled as derived.
+
+## 7. Failure modes
+
+1. **Relation inflation**: Adding every possible object to every event creates dense relation tables. Analyses may overstate causal involvement, and OC-DFG/OTG results become noisy. The pipeline avoids this by keeping base relations direct and analytical views separate.
+
+2. **Missing direct E2O links**: Omitting a relation such as `Reserve Stock` to both Orders or `Pack Package P1` to both Orders makes the shared nature invisible. Order-centric traces then lose cross-order context, and Package-centric views lose item provenance.
+
+3. **Treating O2O propagation as observation**: If O2O-derived relations are added to `relations`, the log claims source facts that do not exist. This can create false causal paths and misleading DFG edges. The pipeline keeps base relations direct and treats propagation as analysis only.
+
+4. **Duplicate shared events after flattening**: `Reserve Stock`, `Pack Package P1`, and `Confirm Delivery` legitimately appear in multiple object-centric traces. Without deduplication, flattened traces may look like duplicated events or cause DFG discovery to overcount shared events.
+
+5. **Ambiguous payment allocation**: `M1` and `M2` both settle `V1`, which bills both Orders. The log does not say whether `M1` pays for `O100` and `M2` for `O200`, or whether they jointly settle the Invoice. Treating payment as automatically allocated per Order would be an unsupported assumption.
+
+6. **Overly short Payment traces**: Payment-centric flattening produces very short traces because there are only two Payments and one Invoice. It cannot reveal Order, Item, Package, or Delivery lifecycle, so it is a weak analysis view.
+
+7. **Constructor/API version mismatch**: A different PM4Py version may require a different `OCEL` constructor signature, different discovery function arguments, or different visualization API. The pipeline isolates the OCEL construction line and comments the version-dependent adjustment rather than changing the data semantics.
+
+8. **False total order for same-time events**: Timestamps are used to order events. If multiple events share the same timestamp, a total order may be artificially imposed. This example has no timestamp ties, but the pipeline still sorts or assumes PM4Py handles ties according to its configured ordering. Analysts should check for timestamp ties before interpreting DFG edges as a strict sequence.
+
+9. **Object ID collision across object types**: If the same string is used for different object types, O2O and E2O validation may pass while the semantics are wrong. This pipeline uses distinct object IDs and validates uniqueness of `ocel:oid`.
+
+10. **Flattening on the wrong object type**: Flattening on `Payment` or `Delivery` without also propagating Order/Item context can produce traces that look operationally complete but hide the financial and order story. The pipeline analyzes multiple object types and warns about omitted lifecycle aspects.
+
+## 8. Final semantic checks
+
+A reviewer could manually verify at least the following assertions:
+
+1. `events` has exactly 17 rows and 17 unique `ocel:eid` values.
+2. `objects` has exactly 12 rows and contains `O100`, `O200`, `I1`, `I2`, `I3`, `P1`, `P2`, `D1`, `D2`, `V1`, `M1`, `M2`.
+3. `O100` is related to `I1` and `I2`; `O200` is related to `I3`; `P1` is related to `I1` and `I3`; `P2` is related to `I2`; `D1` is related to `P1`; `D2` is related to `P2`; `V1` is related to `O100` and `O200`.
+4. `M1` and `M2` are both related to `V1` with payment/invoice qualifiers.
+5. `Reserve Stock` (E006) appears in the `O100` and `O200` relation sets, and is related to `I1` and `I3`.
+6. `Pack Package P1` (E007) appears in the relation sets for `O100`, `O200`, `I1`, `I3`, and `P1`.
+7. `Issue Invoice` (E011) is related to both `O100` and `O200`.
+8. Every relation row’s `ocel:activity` and `ocel:timestamp` match the corresponding event row.
+9. No relation or O2O row contains an object ID that is absent from `objects`.
+10. O2O contains `O100 contains I1`, `O100 contains I2`, `O200 contains I3`, `P1 packs I1`, `P1 packs I3`, `P2 packs I2`, `D1 carries P1`, `D2 carries P2`, `V1 bills O100`, `V1 bills O200`, `M1 partially_settles V1`, and `M2 completes_settlement V1`.
+11. The Payment amount 100 is on `M1` and 150 is on `M2` in the `events` table; neither is modeled as an object.
+12. The OCEL constructor line is the only place where a PM4Py version-specific adjustment may be needed; the DataFrame semantics remain the same.

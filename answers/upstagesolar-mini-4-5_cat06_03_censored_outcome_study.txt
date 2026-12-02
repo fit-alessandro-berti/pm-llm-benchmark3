@@ -1,0 +1,509 @@
+## 1. Target definition
+
+**Primary target (recommended):**  
+- **Prediction time \(t_0\)**: as-of a **prefix-end timestamp**, i.e. after the first few events, but before any post-decision/post-activation event. For this design I would set \(t_0\) as the timestamp of the **third distinct event** in the application lifecycle, but only if the prefix contains no decision, activation, collection, or default event; otherwise the case is assigned to a later, still-early prefix, or excluded from the “early” analysis if \(t_0\) falls after the first decision.  
+- **Horizon**: 90 days after **Account Activated**.  
+- **Unit of analysis**: credit application / case, not event row.  
+- **Population**: applications started in the observation window and with a matured 90-day window after activation, observed through the extraction date.  
+- **Estimand**: the conditional probability  
+  \[
+  \Pr(\text{default within 90 days after activation} \mid \text{activated}, \text{prefix at } t_0, \text{policy period})
+  \]
+  for the observed credit policy and process conditions. This is a **conditional outcome among activated accounts**, not a population-average default risk for all applicants.
+
+This is defensible because the only directly defined, labeled outcome is `default_90d` on activated accounts. It avoids treating rejected, withdrawn, transferred, or open applications as non-defaulters. Its cost is **selection through activation**: the model predicts default risk conditional on activation, not the probability that an application will default. That distinction must be explicit in deployment language.
+
+**Credible alternative target:**  
+A **multi-state / competing-outcome target for all applications**, with states such as: still open, rejected, withdrawn, transferred, activated, and eventually defaulted or censored. A natural target would be:
+- **Cumulative incidence of default by 90 days after activation**, with activation as a transition time, or
+- **Probability of being in a default state by a fixed calendar horizon**, with rejection, withdrawal, transfer, and open status as competing or absorbing states.
+
+This answers a different question: “What happens to this application, including non-activation?” rather than “Given activation, how likely is default within 90 days?” It is more operationally complete but requires stronger assumptions about censoring, transfer linkage, and unobserved competing risks. It is therefore a secondary target unless the lender needs a portfolio-level decision.
+
+## 2. Cohort construction
+
+### As-of rules
+- All predictions are generated **as of the prefix-end timestamp** \(t_0\).
+- No feature may use events with `time:timestamp > t0`.
+- `default_90d` is read only from events whose `label_available_at <= min(90 days after activation, data_extract_time)` and whose `time:timestamp` does not leak post-outcome state.
+- `data_extract_time` is capped at **2026-02-15**.
+- `final_limit`, `decision_reason`, `collection_status`, and post-activation events are **not** used for prediction.
+- `documents_total` is reconstructed as the maximum `documents_total` known as of \(t_0\), or approximated by a snapshot at or before \(t_0\); if unavailable, it is set missing and flagged.
+
+### Cohort flow
+
+| Step | Definition | Cases |
+|---|---:|---:|
+| A. All applications started 2024-01-01 to 2025-12-31 | Export universe | 48,000 |
+| B. Activated accounts with matured 90-day outcome and label feed available | Eligible primary cohort | 18,000 |
+| C. Activated accounts not yet matured at extraction | Right-censored / label-not-mature | 3,600 |
+| D. Rejected applications | Competing outcome / not activated | 9,100 |
+| E. Withdrawn applications | Competing outcome / not activated | 5,700 |
+| F. Transferred applications, with linkage | Possibly observable follow-up, but selection-dependent | subset of 2,900 |
+| G. Transferred applications, without linkage | Permanently missing follow-up / competing unobserved | subset of 2,900 |
+| H. Still-open applications | Right-censored / competing open | 5,100 |
+| I. Labeled ML export accounts | `default_90d` observed | 21,600 |
+| J. Activated subset with matured label and usable early prefix | Primary modeling cohort | 18,000 |
+| K. Rejected/withdrawn/open/transferred labeled “non-default” | **Not allowed** | 0 |
+
+Arithmetic note: the export contains 18,900 non-default + 2,700 default = 21,600 labeled cases. The omitted list contains 9,100 + 5,700 + 2,900 + 5,100 + 3,600 = 26,400. The total is 48,000. The primary cohort is therefore **not** the 21,600; it is the activated subset with matured labels, at most 18,000, after excluding activated cases whose 90-day window is not mature by extraction. The remaining labeled export rows must be reconciled against activation/date/label-maturity rules; any labeled non-activated row must be investigated because it violates the warehouse definition.
+
+## 3. Censoring and missing-label strategy
+
+| Mechanism | Example | Treatment |
+|---|---|---|
+| **Ordinary right censoring** | Account activated 2026-01-01; 90-day window not complete by 2026-02-15 | Exclude from primary matured-label cohort; include as censored in sensitivity survival analysis. |
+| **Delayed labels** | Default occurs by day 60 but outcome feed arrives 20 days later | Use `label_available_at <= min(activation+90d, extract_time)`; otherwise “not yet mature.” Do not infer non-default from absence of a default event. |
+| **Selection through activation** | Rejected/withdrawn cases never exposed to credit | Do not label as non-default. Primary estimand is conditional on activation. For competing-risk sensitivity, treat rejection/withdrawal as competing events. |
+| **Transfer as competing event / missing follow-up** | Case moves to partner platform; 40% have no linkage | Primary: exclude or treat as not activated unless transferred-after-activation. Sensitivity: competing-risk model with transfer as competing event; sensitivity: bounded sensitivity analysis under best/worst follow-up assumptions. |
+| **Permanently missing outcome feed** | Partner-originated activated accounts with no feed | Not non-default. Primary analysis excludes; sensitivity analysis bounds the effect using missing-at-random and missing-not-at-random assumptions. |
+
+**Primary analysis strategy:**  
+Fit a pre-specified, calibrated model for \(\Pr(\text{default within 90 days after activation} \mid \text{activated}, \text{prefix features}, \text{policy period})\) on the matured-label activated cohort. Use **inverse-probability-of-censoring weighting** only for delayed labels and administrative censoring; do not use it to “fix” selective activation. Report calibration, discrimination, and subgroup performance.
+
+**Sensitivity analyses:**
+1. **Competing-risk / multi-state sensitivity:** treat rejection, withdrawal, transfer, and open status as competing or absorbing states; estimate cause-specific and cumulative-incidence contrasts.  
+2. **Missing-not-at-random bounds:** for unlinked transfers and partner-originated missing feeds, bound the default rate under extreme assumptions (all missing non-default vs. all missing default) and report whether conclusions are robust.  
+3. **Alternative prediction time / prefix length:** compare 1-event, 2-event, 3-event, and elapsed-time prefixes.
+
+**Testability:**
+- **Testable:** ordinary censoring, delayed labels, duplicate events, activity renaming via case-level timeline reconstruction, date-policy interactions, calibration drift.
+- **Partially testable:** transfer linkage missingness, activation-selection heterogeneity, missingness mechanisms; can use sensitivity bounds, not definitive identification.
+- **Fundamentally untestable here:** the counterfactual default outcome of rejected/withdrawn/open applications under a hypothetical activation policy, and the default status of unlinked transfers without external follow-up.
+
+## 4. Prefix extraction
+
+Use **case-relative event order** with `time:timestamp`, breaking ties by `row_number()` or a stable event-ID tie-breaker. Define \(t_0\) as:
+- **Fixed event-count prefix:** after the first \(k\) distinct activities in the case, where \(k\) is pre-specified (e.g. \(k=3\)). If the \(k\)-th event is a decision, activation, or later, move to the next valid early prefix; if none exists, exclude from the early-prediction analysis and report the exclusion.
+- **Elapsed-time prefix:** all events with `time:timestamp <= t0`, where \(t_0\) is a fixed offset after Application Started, e.g. 7 days, 14 days, or 30 days. The target is then defined relative to activation, not to \(t_0\).
+
+**Short cases:** if the case has fewer than the required number of events before the first decision, assign the prefix available up to that decision and flag `short_prefix=1`; do not impute future activity.  
+**Repeated document loops:** collapse repeated `Request Document` / `Return to Credit Review` loops for variant discovery, but preserve loop counts and timing for features. Do not drop loops entirely.  
+**Activity renaming on 2025-10-15:** build a **manual or data-driven activity alias map** using pre/post migration case-level sequence similarity; map aliases back to canonical activities. Flag migrated cases and run a sensitivity analysis with and without alias correction.  
+**No future access:** prefix extraction is performed in a single pass over the case timeline, storing only events with `time:timestamp <= t0`. Any post-prefix event is dropped before feature computation.
+
+## 5. Process-aware features
+
+### Static case attributes
+- `case:channel`, `case:region`, `case:requested_amount`, requested-product/segment if available.
+- Risk score as of \(t_0\), if updated before \(t_0\).
+- Calendar month/quarter/year, policy-period indicator (pre/post 2025-07-01), migration-period indicator (post/2025-10-15).
+
+### Prefix-derived process features
+- Number of events, distinct activities, variants, and activity entropy in prefix.
+- Counts of KYC, Credit Review, document request, document return, rework loops.
+- Time since Application Started; waiting time between consecutive prefix events.
+- Whether a decision or activation occurred before \(t_0\) (flag only, not post-prefix features).
+- Current state: in KYC, in credit review, awaiting document, etc.
+
+### Resource/queue features
+- Resource experience **as of the event time**, not extraction time. If only extraction-time experience exists, mark it as invalid and either reconstruct or drop.
+- Queue wait times by activity and resource.
+- Resource workload in the preceding window, as of \(t_0\).
+- Missing/duplicate event rate due to migration.
+
+### Historical reference features
+- Activity-frequency / variant-frequency tables computed **only on training data before each validation/test start**.
+- Policy-period-specific baselines and case-mix adjustments.
+- Cohort-level default rates by channel/region **for matured activated training cases only**, computed with as-of cutoffs to avoid target leakage.
+
+## 6. Leakage audit
+
+| Feature or data element | Leakage or bias risk | Valid availability rule | Keep/repair/drop | Rationale |
+|---|---|---|---|---|
+| `final_limit` | Populated only after final credit decision; leaks future | Not available at \(t_0\) unless reconstructed before decision | Drop for primary; use only post-decision audits | It encodes the final decision and future risk appetite, not early application signal. |
+| `decision_reason` | Populated at/after Accept/Reject; leaks outcome and decision | Must be \(\le t_0\) and before activation | Drop from primary; use only in post-decision explanations | Using it makes the “early” model an explanation of the decision, not a prediction before it. |
+| `collection_status` | Updated after activation; directly reveals default | Not available at \(t_0\) for activated accounts | Drop | It is an outcome-adjacent field and would leak default status. |
+| Future events (`Contract Signed`, `Account Activated`, `Default Recorded`) | Post-\(t_0\) outcomes | None; must be excluded before feature building | Drop from features; use only for cohort/target construction after prediction time | Event log contains the target pathway. |
+| `documents_total` | Nightly snapshot can include same-day uploads after \(t_0\) | Use maximum snapshot known at \(t_0\); otherwise missing | Repair or drop | Naive use leaks same-day future activity. |
+| Updated `risk_score` | May be revised after early events; could incorporate outcome or post-review information | Use value as of \(t_0\); if updates are late, reconstruct or drop | Repair if versioned; else drop | Post-review risk scores may reflect information not available at the early prefix. |
+| Resource experience | Stored at extraction time, not event time | Reconstruct experience at event time or use tenure as of \(t_0\) only if valid | Repair or drop | Extraction-time experience leaks future workload and policy. |
+| `label_available_at` / `default_90d` | Label maturity and repeated event values can leak late outcome | Use only if `label_available_at <= min(activation+90d, extract_time)` and after \(t_0\) | Keep for target only; never as prefix feature | Label availability is a censoring/selection variable, not an early predictor. |
+
+Additional audit checks: no event after \(t_0\) in feature table; no `final_limit`, `collection_status`, or post-activation decision fields; no random features correlated with target; no use of `data_extract_time` itself.
+
+## 7. Validation design
+
+**Do not use a random case split.** The process has:
+- a policy change on 2025-07-01 that changes selection and outcome relationships;
+- a system migration on 2025-10-15 that changes activity names and event duplication;
+- delayed labels and activation-dependent outcomes;
+- covariate shift by calendar time and channel.
+
+### Proposed temporal validation
+- **Train:** applications started 2024-01-01 to 2024-12-31, with matured labels and as-of-2024-12-31 features.
+- **Validation:** applications started 2025-01-01 to 2025-06-30, matured by extraction, with a policy-change audit.
+- **Test:** applications started 2025-07-01 to 2025-10-14, before migration, matured by extraction.
+- **Post-migration test:** applications started 2025-10-15 to 2025-12-31, matured by extraction, with alias-corrected features and a separate migration flag.
+
+If label maturity prevents full 2025 validation, use the latest matured cohorts and report exactly which cases are excluded. Do not fill immature cases with non-default labels.
+
+### Evaluation
+- **Discrimination:** AUC / PR-AUC for default vs. non-default among matured activated accounts.
+- **Calibration:** calibration slope/intercept, Brier score, calibration curves by policy period, channel, region, and amount band.
+- **Risk stratification:** lift and precision@k for high-risk bands.
+- **Competing-risk sensitivity:** cumulative incidence functions and cause-specific hazard metrics if the multi-state target is used.
+- **Subgroup performance:** channel, region, requested-amount band, policy period, migration flag, and transfer status where observable.
+
+Report uncertainty with case-level bootstrap, clustered by resource or channel if dependence is plausible. A random split would mix pre- and post-policy cases, ignore migration, and overstate external validity.
+
+## 8. Limitations and decision-use boundary
+
+**Can claim:**
+- Among activated accounts with matured labels, the model provides a calibrated estimate of the **association** between early prefix features and 90-day default after activation.
+- The model can support early-warning triage **within the activated population**, subject to calibration and subgroup validation.
+- Sensitivity analyses can bound the impact of transfer and missing-feed selection under stated assumptions.
+
+**Cannot claim:**
+- The model estimates the default probability for **all applications**, including rejected, withdrawn, transferred, or open cases.
+- The model identifies a counterfactual effect of activation or of approving an application.
+- The model is valid outside the observed policy periods, activity aliases, and channel mix without revalidation.
+- A rejected applicant’s non-approval is evidence of non-default.
+
+**At least three ways deployment could change the data-generating process:**
+1. **Policy threshold change:** lenders may approve more or fewer early-risk cases, changing activation selection and outcome mix.
+2. **Case-handling response:** risk-based intervention (e.g. early collection contact) may reduce defaults and alter the observed outcome feed.
+3. **Transfer/partner behavior:** lenders may change partner terms or follow-up linkage, changing missing-outcome rates.
+4. **Migration/alias drift:** future system changes may alter activity names and event duplication, breaking prefix semantics.
+5. **Channel/customer-mix shift:** changes in credit-channel strategy can shift covariate distributions.
+
+## 9. PM4Py-oriented Python implementation skeleton
+
+```python
+"""
+PM4Py-oriented study skeleton.
+Assumptions:
+- CSV has one row per event and the columns listed in the task.
+- 'data_extract_time' is the warehouse extraction timestamp.
+- 'default_90d' is defined only for activated accounts.
+- Primary target: default within 90 days after Account Activated,
+  among activated accounts with matured labels.
+- This skeleton does NOT fit a survival model; it prepares case-level
+  cohorts and prefix features for a later competing-risk / survival model.
+"""
+
+import pandas as pd
+import numpy as np
+import pm4py
+
+# ------------------------------------------------------------
+# 1. Load and parse
+# ------------------------------------------------------------
+EVENTS_CSV = "applications_events.csv"
+EXTRACT_TS = pd.Timestamp("2026-02-15")
+
+df = pd.read_csv(EVENTS_CSV, low_memory=False)
+df["time:timestamp"] = pd.to_datetime(df["time:timestamp"], errors="coerce")
+df["data_extract_time"] = pd.to_datetime(df["data_extract_time"], errors="coerce")
+df["label_available_at"] = pd.to_datetime(df["label_available_at"], errors="coerce")
+
+# Stable event order for prefix extraction.
+# Replace row_number with a real event_id if available.
+if "event_id" not in df.columns:
+    df["event_id"] = np.arange(len(df))
+df = df.sort_values(["case:concept:name", "time:timestamp", "event_id"])
+
+# PM4Py expects a standard format.
+pm4py_df = pm4py.format_dataframe(
+    df,
+    case_id="case:concept:name",
+    activity_key="concept:name",
+    timestamp_key="time:timestamp",
+)
+
+# ------------------------------------------------------------
+# 2. Case-level lifecycle as of extraction date
+# ------------------------------------------------------------
+df["is_activation"] = df["concept:name"].eq("Account Activated")
+df["is_terminal"] = df["concept:name"].isin(
+    ["Rejected", "Withdrawn", "Transferred", "Account Activated", "Closed"]
+)
+
+case_rows = []
+for case_id, g in df.groupby("case:concept:name", sort=False):
+    g = g.sort_values(["time:timestamp", "event_id"])
+    starts = g[g["concept:name"].eq("Application Started")]
+    acts = g[g["is_activation"]]
+    terms = g[g["is_terminal"]]
+
+    start_ts = starts["time:timestamp"].min()
+    act_ts = acts["time:timestamp"].min() if len(acts) else pd.NaT
+    term_ts = terms["time:timestamp"].min() if len(terms) else pd.NaT
+    term_act = terms["concept:name"].iloc[0] if len(terms) else None
+
+    # Label maturity: only for activated cases with matured 90-day window.
+    if pd.notna(act_ts):
+        horizon_ts = act_ts + pd.Timedelta(days=90)
+        mature_at = min(horizon_ts, EXTRACT_TS)
+        label_available = g["label_available_at"].min()
+        label_available = pd.to_datetime(label_available, errors="coerce")
+        label_matured = (
+            pd.notna(label_available)
+            and label_available <= horizon_ts
+            and horizon_ts <= EXTRACT_TS
+        )
+        label_value = g.loc[g["default_90d"].notna(), "default_90d"].iloc[-1]
+    else:
+        mature_at = pd.NaT
+        label_matured = False
+        label_value = pd.NA
+
+    case_rows.append({
+        "case_id": case_id,
+        "start_ts": start_ts,
+        "activation_ts": act_ts,
+        "terminal_ts": term_ts,
+        "terminal_activity": term_act,
+        "label_mature": bool(label_matured),
+        "default_90d": label_value,
+        "cohort": (
+            "activated_matured"
+            if label_matured
+            else ("activated_not_mature" if pd.notna(act_ts) else "not_activated")
+        ),
+    })
+
+cases = pd.DataFrame(case_rows)
+
+# ------------------------------------------------------------
+# 3. Cohort flow
+# ------------------------------------------------------------
+total = df["case:concept:name"].nunique()
+activated = (cases["activation_ts"].notna()).sum()
+not_activated = total - activated
+activated_matured = (cases["label_mature"]).sum()
+activated_not_mature = activated - activated_matured
+
+print("Cohort flow")
+print("-----------")
+print(f"Total applications: {total}")
+print(f"Activated: {activated}")
+print(f"Activated, matured label: {activated_matured}")
+print(f"Activated, not mature / delayed label: {activated_not_mature}")
+print(f"Not activated: {not_activated} (competing / selection)")
+print(
+    "Primary modeling cohort: "
+    f"{cases.loc[cases['label_mature'], 'case_id'].nunique()}"
+)
+
+# ------------------------------------------------------------
+# 4. Temporal split by case start time
+# ------------------------------------------------------------
+SPLIT_1 = pd.Timestamp("2025-01-01")
+SPLIT_2 = pd.Timestamp("2025-07-01")
+SPLIT_3 = pd.Timestamp("2025-10-15")
+
+cases = cases.sort_values("start_ts")
+cases["split"] = np.select(
+    [
+        cases["start_ts"] < SPLIT_1,
+        cases["start_ts"] < SPLIT_2,
+        cases["start_ts"] < SPLIT_3,
+    ],
+    ["train", "validation", "test_pre_migration"],
+    default="test_post_migration",
+)
+
+print("\nTemporal split counts (all applications)")
+print(cases["split"].value_counts().sort_index())
+
+# Primary modeling subset: activated, matured label.
+model_cases = cases[cases["label_mature"]].copy()
+print("\nModeling cohort by split")
+print(model_cases["split"].value_counts().sort_index())
+
+# ------------------------------------------------------------
+# 5. Prefix extraction without future access
+# ------------------------------------------------------------
+def build_prefixes(pm_log, cutoff_func, max_events=3):
+    """
+    cutoff_func(case_row) -> timestamp for the as-of cutoff.
+    Returns case-level prefix activities as lists.
+    Only events <= cutoff are included.
+    """
+    prefixes = {}
+    for case_id, g in pm_log.groupby("case:concept:name", sort=False):
+        cutoff = cutoff_func(case_id)
+        prefix = g[g["time:timestamp"] <= cutoff]
+        prefix = prefix.sort_values(["time:timestamp", "event_id"])
+        activities = prefix["concept:name"].tolist()[:max_events]
+        prefixes[case_id] = activities
+    return prefixes
+
+# Fixed 3-event prefix, but only before the first decision/activation.
+# This is an intentionally conservative early-warning definition.
+def early_prefix_cutoff(g):
+    """
+    Return the timestamp of the third distinct event,
+    but stop before any decision/activation event.
+    """
+    ordered = g.sort_values(["time:timestamp", "event_id"])
+    forbidden = {"Accept", "Reject", "Account Activated", "Rejected"}
+    seen = 0
+    cutoff = None
+    for _, row in ordered.iterrows():
+        cutoff = row["time:timestamp"]
+        if row["concept:name"] not in forbidden:
+            seen += 1
+            if seen >= 3:
+                return cutoff
+        else:
+            # Do not cross a decision for the "early" prefix.
+            return cutoff
+    return cutoff
+
+# Apply per case using the raw case subset.
+prefix_map = {}
+for case_id, g in df.groupby("case:concept:name", sort=False):
+    cutoff = early_prefix_cutoff(g)
+    prefix = g[g["time:timestamp"] <= cutoff]
+    prefix = prefix.sort_values(["time:timestamp", "event_id"])
+    prefix_map[case_id] = prefix
+
+# Build a prefix log for PM4Py prefix discovery.
+prefix_rows = []
+for case_id, g in prefix_map.items():
+    prefix_rows.append(g)
+prefix_df = pd.concat(prefix_rows, ignore_index=True) if prefix_rows else df.iloc[0:0].copy()
+prefix_log = pm4py.convert_to_event_log(
+    pm4py.format_dataframe(
+        prefix_df,
+        case_id="case:concept:name",
+        activity_key="concept:name",
+        timestamp_key="time:timestamp",
+    )
+) if len(prefix_df) else pm4py.convert_to_event_log([])
+
+# PM4Py prefix discovery.
+prefixes = pm4py.get_prefixes_from_log(prefix_log, length=3)
+print("\nPM4Py prefix discovery example")
+print(list(prefixes.items())[:5])
+
+# ------------------------------------------------------------
+# 6. Prevent post-prefix leakage
+# ------------------------------------------------------------
+prefix_case_ids = set(prefix_df["case:concept:name"].unique())
+feature_df = cases.copy()
+feature_df = feature_df[feature_df["case_id"].isin(prefix_case_ids)].copy()
+
+# Critical audit: no post-prefix feature columns are constructed here.
+# Later, build features ONLY from prefix_df, never from df.
+FORBIDDEN_FEATURES = {
+    "final_limit",
+    "decision_reason",
+    "collection_status",
+    "Account Activated",
+    "Default Recorded",
+    "Collections Contact",
+}
+leak_audit = feature_df[list(FORBIDDEN_FEATURES)].isna().all().all()
+print("\nLeakage audit (no forbidden post-decision columns in feature table):", leak_audit)
+
+# ------------------------------------------------------------
+# 7. Process-aware feature helpers
+# ------------------------------------------------------------
+def prefix_features(g):
+    """Features computed only from events with time <= t0."""
+    g = g.sort_values(["time:timestamp", "event_id"])
+    activities = g["concept:name"].tolist()
+    n_events = len(g)
+    n_distinct = g["concept:name"].nunique()
+    n_kyc = g["concept:name"].str.contains("KYC", case=False, na=False).sum()
+    n_review = g["concept:name"].str.contains("Credit Review", case=False, na=False).sum()
+    n_doc_request = g["concept:name"].str.contains("Request Document", case=False, na=False).sum()
+    n_doc_return = g["concept:name"].str.contains("Return to Credit Review", case=False, na=False).sum()
+    elapsed_days = (g["time:timestamp"].max() - g["time:timestamp"].min()).total_seconds() / 86400
+    return {
+        "prefix_n_events": n_events,
+        "prefix_n_distinct_activities": n_distinct,
+        "prefix_kyc_events": n_kyc,
+        "prefix_review_events": n_review,
+        "prefix_doc_requests": n_doc_request,
+        "prefix_doc_returns": n_doc_return,
+        "prefix_elapsed_days": elapsed_days,
+        "prefix_variant": ">".join(activities) if activities else None,
+    }
+
+feature_rows = []
+for case_id, g in prefix_df.groupby("case:concept:name", sort=False):
+    row = prefix_features(g)
+    row["case_id"] = case_id
+    feature_rows.append(row)
+
+features = pd.DataFrame(feature_rows)
+features = features.merge(
+    cases[
+        [
+            "case_id",
+            "start_ts",
+            "activation_ts",
+            "terminal_activity",
+            "label_mature",
+            "default_90d",
+            "split",
+        ]
+    ],
+    left_on="case_id",
+    right_on="case_id",
+    how="left",
+)
+
+# Static attributes only if available and known at t0.
+# These are illustrative; do not use final_limit / decision_reason.
+if "case:channel" in df.columns:
+    static = (
+        df.groupby("case:concept:name")["case:channel"]
+        .agg(lambda s: s.dropna().iloc[0] if s.notna().any() else None)
+        .rename("case_channel")
+        .reset_index()
+        .rename(columns={"case:concept:name": "case_id"})
+    )
+    features = features.merge(static, on="case_id", how="left")
+
+if "case:requested_amount" in df.columns:
+    amount = (
+        df.groupby("case:concept:name")["case:requested_amount"]
+        .first()
+        .rename("requested_amount")
+        .reset_index()
+        .rename(columns={"case:concept:name": "case_id"})
+    )
+    features = features.merge(amount, on="case_id", how="left")
+
+# ------------------------------------------------------------
+# 8. PM4Py process-discovery helpers (justified uses)
+# ------------------------------------------------------------
+if len(prefix_log) > 0:
+    dfg = pm4py.discover_dfg(prefix_log, activity_key="concept:name", format="numpy")
+    variants = pm4py.get_variants(prefix_log)
+    print("\nDFG keys sample:", list(dfg.keys())[:5])
+    print("Variant count (prefix):", len(variants))
+
+# Temporal features are only meaningful if the prefix log is the analysis population.
+# Uncomment only if the interpretation is documented as "timing before t0".
+# temporal = pm4py.extract_temporal_features_dataframe(prefix_log)
+
+# ------------------------------------------------------------
+# 9. Survival / competing-risk connection points
+# ------------------------------------------------------------
+# Do not fit survival here. Instead, prepare:
+# 1. start = activation_ts
+# 2. stop = min(activation_ts + 90d, last_known_event_or_extract_time)
+# 3. event = 1 if default_90d == 1 and label matured else 0
+# 4. competing event flag for transfer / open / rejection / withdrawal.
+#
+# survival_df = cases.copy()
+# survival_df["event"] = (
+#     survival_df["default_90d"].eq(1) & survival_df["label_mature"]
+# ).astype(int)
+# survival_df["time_days"] = (
+#     survival_df["activation_ts"] + pd.Timedelta(days=90) - EXTRACT_TS
+# ).dt.days  # placeholder for administrative censoring
+#
+# Then connect to lifelines/scikit-survival/survivalmodels in a separate step.
+# Never label rejected, withdrawn, or open cases as default_90d = 0.
+
+print("\nPrimary cohort (activated, matured label):", len(model_cases))
+print("Modeling features:", features.shape)
+print("Done.")
+```

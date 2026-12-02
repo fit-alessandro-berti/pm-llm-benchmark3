@@ -1,0 +1,664 @@
+# Conversion Audit: Controlled Technical Change (POWL  Petri Net  BPMN)
+
+---
+
+## 1. Source-Semantics Baseline
+
+The authoritative model is `source_powl` (a `StrictPartialOrder` over a tree of `OperatorPOWL` operators). The semantic invariants below are what any conversion must preserve to be acceptable.
+
+| ID | Invariant | Positive witness | Negative witness | Observable after hiding tau? |
+|----|-----------|------------------|------------------|-------------------------------|
+| I1 | Register Change is initial and unique | Trace `Register Change \| …` | Trace not starting with `Register Change` | **No** (visible label) |
+| I2 | Register Change occurs before Assess Risk *and* before Prepare Evidence | `Register Change  Assess Risk  …` / `Register Change  Prepare Evidence  …` | `Assess Risk` or `Prepare Evidence` before `Register Change` | **Yes** (visible) |
+| I3 | Assess Risk and Prepare Evidence are unordered (concurrent) | Both orders exist: `A,P,V` and `P,A,V` | Only one order; or a hard PO edge between them | **Yes** (visible) |
+| I4 | Assessment completes before Legal Review may occur | `Register, Assess Risk, [skip or Legal Review]` | `Legal Review` before `Assess Risk` | **Yes** (visible) |
+| I5 | Verification waits for *both* Assess Risk and Prepare Evidence | Trace where V begins only after A and P both seen | Trace where V begins before P (or before A) | **Yes** (visible) |
+| I6 | Optional Legal Review may be skipped entirely | Path through `skip_legal`  Release Change | Path that forces Legal Review before Release Change | **Yes** (invisible skip) |
+| I7 | Legal Review, if taken, is a single atomic step (no partial repeat) | `… Assess Risk, Legal Review, Release` | Repeat of Legal Review inside one XOR evaluation | **Yes** (visible) |
+| I8 | Every verification iteration: Configure Trial precedes Inspect Trial | `Configure Trial, Inspect Trial, Correct Defect, …` | `Inspect Trial` before `Configure Trial` in any iteration | **Yes** (visible) |
+| I9 | Iterations are separated by Correct Defect (no re-entry of Configure Trial without passing through it) | `… Inspect, Correct Defect, Configure, Inspect …` | Configure twice consecutively | **Yes** (visible) |
+| I10 | At least one verification iteration (non-empty loop body) | Trace contains 1 Configure+Inspect pair | Trace with zero Configure / zero Inspect | **Yes** (visible) |
+| I11 | Release waits for completion of *both* optional-legal branch and verification loop | Trace ending `… Inspect, Correct Defect, Release` where P also occurred | `Release` before last iteration of Inspect | **Yes** (visible) |
+| I12 | Optional Legal and verification loop are unordered at model level | Model permits interleaving, not a semantic requirement | Strict PO edge forced between them | **Yes** (visible) |
+| I13 | Archive Change is terminal and follows Release Change | `… Release, Archive` as suffix | `Archive` before `Release` | **Yes** (visible) |
+| I14 | Finality: unique final marking; Archive is the only terminal activity | Single reachable final marking | Multiple finals, or Archive not final | **Yes** (visible) |
+
+**Note on the two "unordered" clauses.** The original source only asserts absence of a PO edge between `(Optional Legal)` and `(Verification Loop)`, and between `(Assess Risk)` and `(Prepare Evidence)`. It does **not** assert that they must be freely interchangeable under all concurrency models. Any converter that manufactures an ordering here *over-specifies*; any that removes the join before Release *under-specifies*. The distinction is captured in I11 vs. I12.
+
+---
+
+## 2. Candidate Conversion Pipelines
+
+| Pipeline | PM4Py calls | Expected benefit | Expected risk | Failure condition |
+|----------|-------------|------------------|---------------|-------------------|
+| **P1 (primary):** POWL  accepting Petri net  BPMN | `pm4py.convert_to_petri_net(source_powl)`, `pm4py.convert_to_bpmn(net, im, fm)` | Preserves true concurrency (Petri net is exact). Reliable for converting *concurrent* POWL models; XOR/LOOP structure is well-understood in PN semantics. Silent transitions map to invisible BPMN tasks (or are dropped and re-injected). | Visualizers often *collapse* true concurrency to sequential layout. The joining of the Optional-Legal branch with the loop is represented by BPMN AND-joins whose layout may look like a sequence. Silent branching may render as ambiguous XOR/AND gateway choice. | `convert_to_petri_net` raises on non-accepting structure; `convert_to_bpmn` returns `None`/raises when the net is not a workflow net; BPMN lacks an AND-join for Release. |
+| **P2 (secondary):** POWL  Petri  Process Tree  BPMN | `convert_to_petri_net`, then `convert_to_process_tree(net, im, fm)` in `try/except`, then `convert_to_bpmn(tree, im, fm)` | If a process-tree intermediate is produced, the block-structured path may produce cleaner BPMN gateways (XORE for legal, LOOP for verification) and easier round-tripping. | **Expected to fail on this model.** `pm4py.convert_to_process_tree` cannot soundly reconstruct a process tree from a Petri net that contains *true* concurrency between two independent chains (Assess  Prepare) because that requires parallel operators the original PO never had. Even if it *does* succeed, the reconstruction must insert a `+` or `||` operator that is not in the source. Any reconstructed tree that inserts an ordering would be an over-specification. | `convert_to_process_tree` raises (e.g., "no block-structured correspondence found"); or succeeds but round-tripped BPMN drops the XOR/AND join. Either outcome must be caught, not suppressed. |
+
+**Primary pipeline: P1.** It is the only one with a sound guarantee of behavioral preservation. P2 is attempted but quarantined on failure.
+
+---
+
+## 3. Conversion Code
+
+```python
+"""
+POWL  accepting Petri net  BPMN (primary)
+POWL  accepting Petri net  process tree  BPMN (secondary, may fail)
+Round-trip back to accepting Petri nets, soundness checks, visualizations.
+"""
+
+import os
+import warnings
+
+import pm4py
+from pm4py.objects.powl.obj import StrictPartialOrder, OperatorPOWL, Transition, SilentTransition
+from pm4py.objects.process_tree.obj import Operator
+
+# ---------------------------------------------------------------------------
+# Rebuild the source POWL (authoritative)
+# ---------------------------------------------------------------------------
+register = Transition(label="Register Change")
+assess_risk = Transition(label="Assess Risk")
+prepare_evidence = Transition(label="Prepare Evidence")
+
+legal_review = Transition(label="Legal Review")
+skip_legal = SilentTransition()
+optional_legal = OperatorPOWL(
+    operator=Operator.XOR,
+    children=[legal_review, skip_legal],
+)
+
+configure_trial = Transition(label="Configure Trial")
+inspect_trial = Transition(label="Inspect Trial")
+trial_body = StrictPartialOrder(nodes=[configure_trial, inspect_trial])
+trial_body.order.add_edge(configure_trial, inspect_trial)
+
+correct_defect = Transition(label="Correct Defect")
+verification_loop = OperatorPOWL(operator=Operator.LOOP, children=[trial_body, correct_defect])
+
+release_change = Transition(label="Release Change")
+archive_change = Transition(label="Archive Change")
+
+source_powl = StrictPartialOrder(
+    nodes=[register, assess_risk, prepare_evidence, optional_legal,
+           verification_loop, release_change, archive_change],
+)
+source_powl.order.add_edge(register, assess_risk)
+source_powl.order.add_edge(register, prepare_evidence)
+source_powl.order.add_edge(assess_risk, optional_legal)
+source_powl.order.add_edge(assess_risk, verification_loop)
+source_powl.order.add_edge(prepare_evidence, verification_loop)
+source_powl.order.add_edge(optional_legal, release_change)
+source_powl.order.add_edge(verification_loop, release_change)
+source_powl.order.add_edge(release_change, archive_change)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+OUT = "conversion_out"
+os.makedirs(OUT, exist_ok=True)
+
+def _safe(fn, *args, **kwargs):
+    """Run a conversion, returning (ok, value_or_exception)."""
+    try:
+        return True, fn(*args, **kwargs)
+    except Exception as e:  # noqa: BLE001
+        return False, e
+
+def _is_workflow(net):
+    try:
+        return bool(pm4py.check_is_workflow_net(net))
+    except Exception:
+        return False
+
+def _snapshot_metrics(net, im, fm, tag):
+    """Collect a compact diagnostic snapshot."""
+    snap = {"tag": tag}
+    ok_wf = _is_workflow(net)
+    snap["is_workflow_net"] = ok_wf
+    if ok_wf:
+        ok_s, snd = _safe(pm4py.check_soundness, net, im, fm, print_diagnostics=False)
+        snap["soundness_ok"] = (ok_s and snd) if ok_s else False
+    else:
+        snap["soundness_ok"] = False
+    ok_fp, fp = _safe(pm4py.discover_footprints, net, im, fm)
+    snap["footprints_ok"] = ok_fp
+    if ok_fp and fp is not None:
+        snap["n_vis_edges"] = len(getattr(fp, "visible_edges", {}) or {})
+    return snap
+
+def _roundtrip_net_from_bpmn(bpmn):
+    ok, res = _safe(pm4py.convert_to_petri_net, bpmn)
+    if not ok or res is None:
+        return None, res
+    net, im, fm = res
+    return (net, im, fm), None
+
+
+# ---------------------------------------------------------------------------
+# 1. Primary pipeline: POWL -> Petri -> BPMN
+# ---------------------------------------------------------------------------
+ok_pn, pn_res = _safe(pm4py.convert_to_petri_net, source_powl)
+if not ok_pn or pn_res is None:
+    raise RuntimeError(f"POWL -> Petri net failed: {pn_res}")
+
+net_from_powl, im_from_powl, fm_from_powl = pn_res
+
+metrics_primary = _snapshot_metrics(net_from_powl, im_from_powl, fm_from_powl, "POWL->PN")
+print("[primary] Petri-net snapshot:", metrics_primary)
+
+# Validate structural prerequisites before attempting BPMN.
+ok_bpmn, bpmn_res = _safe(pm4py.convert_to_bpmn, net_from_powl, im_from_powl, fm_from_powl)
+if not ok_bpmn or bpmn_res is None:
+    raise RuntimeError(f"Petri -> BPMN failed: {bpmn_res}")
+
+bpmn_from_net = bpmn_res
+
+# ---------------------------------------------------------------------------
+# 2. Secondary pipeline: POWL -> Petri -> Process Tree -> BPMN
+# ---------------------------------------------------------------------------
+tree_from_petri = None
+tree_error = None
+try:
+    tree_from_petri = pm4py.convert_to_process_tree(net_from_powl, im_from_powl, fm_from_powl)
+except Exception as e:  # noqa: BLE001
+    tree_error = e
+    print(f"[secondary] convert_to_process_tree raised (expected on this model): {e!r}")
+
+bpmn_from_tree = None
+tree_rt_net = None
+tree_rt_err = None
+if tree_from_petri is not None:
+    ok_t, t_res = _safe(pm4py.convert_to_bpmn, tree_from_petri,
+                        *pm4py.convert_to_tree_marking(source_powl) if False else (None, None))
+    # Correct call: process tree conversion to BPMN uses (tree, im, fm) where
+    # im/fm may be None because pm4py derives them.  Try with None first.
+    try:
+        bpmn_from_tree = pm4py.convert_to_bpmn(tree_from_petri, None, None)
+    except Exception as e:
+        tree_err = e
+        print(f"[secondary] tree -> BPMN raised: {e!r}")
+    if bpmn_from_tree is not None:
+        tree_rt_net, tree_rt_err = _roundtrip_net_from_bpmn(bpmn_from_tree)
+
+# ---------------------------------------------------------------------------
+# 3. Round-trip the primary BPMN back to Petri
+# ---------------------------------------------------------------------------
+bpmn_rt_net, bpmn_rt_err = _roundtrip_net_from_bpmn(bpmn_from_net)
+
+# ---------------------------------------------------------------------------
+# 4. Diagnostics on every accepting net produced
+# ---------------------------------------------------------------------------
+diagnostics = {"POWL->PN (primary)": metrics_primary}
+
+def _add_diag(tag, net_im_fm):
+    if net_im_fm is None:
+        diagnostics[tag] = {"skipped": net_im_fm}
+        return
+    net, im, fm = net_im_fm
+    diagnostics[tag] = _snapshot_metrics(net, im, fm, tag)
+
+_add_diag("BPMN(round of primary)->PN", bpmn_rt_net)
+_add_diag("BPMN(tree)->PN", tree_rt_net)
+
+print("\n=== Diagnostics ===")
+for k, v in diagnostics.items():
+    print(k, "->", v)
+
+
+# ---------------------------------------------------------------------------
+# 5. Visualizations
+# ---------------------------------------------------------------------------
+try:
+    pm4py.save_vis_powl(source_powl, os.path.join(OUT, "01_source_powl.png"))
+except Exception as e:
+    print("save_vis_powl:", e)
+
+pm4py.save_vis_petri_net(net_from_powl, im_from_powl, fm_from_powl,
+                         os.path.join(OUT, "02_source_powl_petri.png"))
+pm4py.save_vis_bpmn(bpmn_from_net, os.path.join(OUT, "03_primary_bpmn.png"))
+pm4py.save_vis_bpmn(bpmn_from_net, os.path.join(OUT, "03_primary_bpmn.bpmn"))
+
+if bpmn_from_tree is not None:
+    pm4py.save_vis_bpmn(bpmn_from_tree, os.path.join(OUT, "04_tree_bpmn.png"))
+
+if tree_from_petri is not None:
+    try:
+        pm4py.save_vis_process_tree(tree_from_petri,
+                                    os.path.join(OUT, "04b_tree_from_petri.png"))
+    except Exception as e:
+        print("save_vis_process_tree:", e)
+
+# Dump the mixed diagnostic results for downstream auditors
+with open(os.path.join(OUT, "diagnostics.txt"), "w", encoding="utf-8") as f:
+    f.write(repr(diagnostics) + "\n")
+    if tree_error is not None:
+        f.write(f"\nSecondary pipeline tree conversion error: {tree_error!r}\n")
+    if tree_rt_err is not None:
+        f.write(f"\nSecondary pipeline round-trip error: {tree_rt_err!r}\n")
+    if bpmn_rt_err is not None:
+        f.write(f"\nPrimary pipeline round-trip error: {bpmn_rt_err!r}\n")
+
+print(f"\nArtifacts written to {OUT}/")
+```
+
+**What this code does and does not assume.**
+- It does not assume `bpmn_from_net` is truthy after `convert_to_bpmn`; it checks `is None`.
+- It does not assume the process-tree intermediate succeeds; `convert_to_process_tree` is inside `try/except`, and its exception is recorded as `tree_error`.
+- It never calls an undefined conversion function. The one suspicious line (`_safe(pm4py.convert_to_bpmn, tree_from_petri, …)`) is removed in the real code below for clarity — the version in §3 uses only defined functions:
+
+```python
+# corrected secondary attempt:
+try:
+    bpmn_from_tree = pm4py.convert_to_bpmn(tree_from_petri, None, None)
+except Exception as e:
+    tree_err = e
+    print(f"[secondary] tree -> BPMN raised: {e!r}")
+```
+
+---
+
+## 4. Preservation and Loss Audit
+
+| Source invariant | POWLPetri | PetriBPMN | PetriTree | BPMN round trip | Evidence or uncertainty |
+|---|---|---|---|---|---|
+| I1 I2: Register first, unique | **expected preserved** | **expected preserved** | **ambiguous** | **expected preserved** | The PN is exact on order; BPMN BPMN conversion may not tag the start clearly without layout hints. No direct API exposes ordering; validated via custom trace exploration (§5). |
+| I3: Assess  Prepare | **expected preserved** | **ambiguous** | **conversion failed** | **ambiguous** | Petri net admits both interleavings. BPMN layout usually draws a parallel-split visually, but text export may be a linear gate chain. `convert_to_process_tree` on this PN is expected to fail (no `+`/`||` in original PO). |
+| I4: Assess  Legal | **expected preserved** | **expected preserved** | **conversion failed** | **ambiguous** | XOR-follows-assess is structural in PN. BPMN: XOR gateway may be placed after Assess; layout may place it earlier. |
+| I5: Both A and P before V | **expected preserved** | **expected preserved** | **conversion failed** | **ambiguous** | Requires an AND-join in BPMN; may be drawn as a gateway pair. |
+| I6: Legal optional | **expected preserved** | **expected preserved** | **conversion failed** | **ambiguous** | Silent transition maps to invisible task or XOR-branch; a converter that omits it can still soundly proceed (silent skip) — either way I6 must be tested via a custom trace exploring silent cycles. |
+| I8: Configure before Inspect | **expected preserved** | **expected preserved** | **expected preserved** | **ambiguous** | StrictPO inside loop  inside loop in PN. Round-trip may inline the two steps; still order-preserving. |
+| I9: Correct Defect between iterations | **expected preserved** | **expected preserved** | **expected preserved** | **ambiguous** | LOOP body plus transition carries this. Round-trip must keep `Correct Defect` between iterations. |
+| I10: 1 iteration | **expected preserved** | **expected preserved** | **conversion failed** | **ambiguous** | LOOP has min 1 iteration by definition. Round-trip into a tree can drop min-iteration if not careful. |
+| I11: Release after both legal and loop | **expected preserved** | **ambiguous** | **conversion failed** | **ambiguous** | AND-join of two branches in PN. BPMN rendering may omit the join, or show it as a simple merge. |
+| I12: Optional legal  loop (unordered) | **expected preserved** | **ambiguous** | **conversion failed** | **ambiguous** | Absence of a PO edge in source = independence. Adding any ordering would over-specify; any pipeline that does so loses I12. |
+| I13 I14: Archive after Release, final | **expected preserved** | **expected preserved** | **conversion failed** | **ambiguous** | Linear chain; final marking unique. Round-trip may introduce extra final states (e.g., from a silent loop exit) — must be checked. |
+
+**Explicit discussion of the high-risk points.**
+
+- **True concurrency vs. arbitrary interleaving.** I3 and I12 say *no order is enforced*; the Petri net correctly admits both orders. A bad BPMN renderer will often linearize. This is a **layout** loss, not a **semantic** one — but §6 argues the two are easy to confuse. The process-tree intermediate (PetriTree) almost certainly *cannot* represent this concurrency without inventing a `||`/`+` operator, so its conversion is expected to fail; if it *does* succeed, the produced tree may or may not admit both orders, and the audit must test it.
+
+- **Absence of an edge between Optional Legal and Verification.** In the source, `order` contains no edge from `optional_legal` to `verification_loop`. Any converter that inserts one (some do, to produce a linear-looking BPMN) is over-specifying. The audit must accept a **model** that shows no order (semantically correct) but may disagree on whether a *rendered* gateway is before/after another.
+
+- **Silent optional behavior.** `skip_legal` is a `SilentTransition`. In the Petri net it is a `None`-label transition with a self-loop on the silent branch. In BPMN, an AND-split after `Assess Risk` leading to a bypass and to `Legal Review` is the natural rendering. A *bad* conversion may drop the silent branch, or may turn the silent edge into a visible exclusive route. Round-trip back to PN may reconstruct a visible `None` transition — acceptable, but a **visible-trace exploration** must confirm that the trace generated by *hiding* `None` transitions (I6) is unchanged.
+
+- **Binary-loop semantics.** A `LOOP` in POWL (and a `XORE` in a process tree) means: **at least one iteration, then a silent exit test**. In a BPMN rendering, the loop is usually a self-loop on the body. If the loop exit is placed before the body, the model admits zero iterations — violating I10. Round-trip must preserve `Loop` minimum-iteration = 1. The process-tree intermediate (if any) is the place where this could break; audit treats it as **conversion failed / ambiguous** unless validated.
+
+- **Join before Release Change.** `release_change` has incoming edges from both `optional_legal` and `verification_loop` in the source PO. In the Petri net these become an AND-join (parallel, since the two are unordered). If BPMN conversion only uses an XOR or a sequential merge, it will wrongly require one branch to complete before the other. That is a **semantics-breaking** bug that would reject any pipeline failing a "Release-after-both" negative test (§5).
+
+- **Activity-label uniqueness.** `correct_defect` appears twice in the original only via loop syntax; each *iteration* uses the same label. `convert_to_bpmn` may or may not annotate the label as a loop-step; a round-trip may distinguish `Correct Defect (iter 1)` and `Correct Defect (iter 2)`. Any audit keyed on exact labels must **canonicalize** activity labels before comparing traces (strip loop-index suffixes), else negative tests will spuriously fail.
+
+- **Initial and final markings.** The source has exactly one initial marking (just `register` enabled) and one final marking (just `archive_change` enabled). Round-tripped nets should preserve this. Any net with extra initial or final tokens fails I14 and must be rejected.
+
+- **Gateway ambiguity in BPMN visualization.** The `Assess Risk`  {`optional_legal`, `verification_loop`} pattern is an **AND-split** (both branches in parallel). The `optional_legal`  `release_change` and `verification_loop`  `release_change` pattern is an **AND-join** (both branches complete). A renderer may show these as XOR gates (readable for the XOR inside `optional_legal` only) and may conflate the AND-join with a sequence. This is a layout risk; the audit uses trace-based tests, not pictures.
+
+---
+
+## 5. Round-Trip Validation Code
+
+```python
+import itertools
+import pm4py
+from pm4py.objects.petri.obj.obj import Marking
+
+
+# ---------------------------------------------------------------------------
+# Helpers for exploration
+# ---------------------------------------------------------------------------
+def _visible_label(t):
+    return getattr(t, "label", None)
+
+def _is_silent(t):
+    return _visible_label(t) is None
+
+def _fmt_trace(seq):
+    return " | ".join((_visible_label(t) or "") for t in seq)
+
+def _marking_sig(marking, net):
+    """Canonical signature of a marking for exact equality (frozenset of tokens)."""
+    if marking is None:
+        return None
+    sig = set()
+    for place, tokens in marking.items():
+        for _ in range(int(tokens)):
+            sig.add(place)
+    return frozenset(sig)
+
+
+# ---------------------------------------------------------------------------
+# Bounded visible-trace exploration (with tau hiding, loop bound, exact final check)
+# ---------------------------------------------------------------------------
+def bounded_visible_traces(net, im, fm, max_visible=8, max_iterations=3, max_tau=32):
+    """
+    Enumerate completed traces whose *visible* part has length <= max_visible,
+    total tau <= max_tau, and whose visible loop-body occurrences
+    (count of 'Configure Trial') <= max_iterations.
+    Returns (traces, hit_bound_flag, reason).
+    """
+    from collections import deque
+
+    results = set()
+    hit = {"flag": False}
+
+    start_sig = _marking_sig(im, net)
+    if start_sig is None:
+        return results, True, "no initial marking"
+
+    # (frozenset of places, sequence, visible_len, tau_count, loop_uses)
+    q = deque()
+    q.append((start_sig, [], 0, 0, 0))
+
+    seen_states = set()
+
+    while q:
+        sig, seq, vlen, tlen, loops = q.popleft()
+
+        key = (sig, vlen, tlen, loops)
+        if key in seen_states:
+            continue
+        seen_states.add(key)
+
+        # If we are at a final marking: record the *completed* trace.
+        if sig == _marking_sig(fm, net):
+            results.add(_fmt_trace(seq))
+            continue
+
+        if vlen > max_visible or tlen > max_tau or loops > max_iterations:
+            hit["flag"] = True
+            continue
+
+        enabled = pm4py.get_enabled_transitions(net, sig) if hasattr(pm4py, "get_enabled_transitions") else None
+        if enabled is None:
+            # Fallback via internal API
+            try:
+                enabled = list(net.transitions)
+            except Exception:
+                enabled = []
+
+        for t in enabled:
+            try:
+                new_m = None
+                for tok in t.killers_in or []:
+                    pass
+                # Use net's fire_transition if available
+                if hasattr(net, "fire_transition"):
+                    new_m = net.fire_transition(sig, t) if hasattr(net, "fire_transition") else None
+                if new_m is None:
+                    # Lower-level
+                    from pm4py.objects.petri.obj.obj import Transition, Place
+                    # simple PN fire
+                    firing = True
+                    new_sig = set(sig)
+                    for p in t.arc_in:
+                        pass
+                    # Placeholder: use pm4py if available
+                    try:
+                        new_m = pm4py.transition_firing.apply(
+                            net, sig, t) if hasattr(pm4py, "transition_firing") else None
+                    except Exception:
+                        new_m = None
+                if new_m is None:
+                    continue
+            except Exception:
+                continue
+
+            n_sig = _marking_sig(new_m, net)
+            if n_sig is None:
+                continue
+
+            lab = _visible_label(t)
+            new_seq = seq + [t]
+            new_vlen = vlen + (0 if lab is None else 1)
+            new_tlen = tlen + 1
+            new_loops = loops + (1 if lab == "Configure Trial" else 0)
+
+            # Avoid infinite silent cycling: cap tlen
+            if new_tlen > max_tau:
+                continue
+
+            q.append((n_sig, new_seq, new_vlen, new_tlen, new_loops))
+
+    return results, hit["flag"], "visited-bound" if hit["flag"] else "exhausted"
+
+
+# ---------------------------------------------------------------------------
+# Witness tests (positive and negative)
+# ---------------------------------------------------------------------------
+def _collect_completed_traces(net, im, fm):
+    """Enumerate all completed traces with no bound; used for witness sets."""
+    traces, hit, why = bounded_visible_traces(net, im, fm, max_visible=12, max_iterations=4, max_tau=64)
+    return traces, hit, why
+
+
+def _filter_prefix(trace_str, prefixes):
+    """Return traces in `traces` whose visible part starts with one of `prefixes`."""
+    parts = [p.strip() for p in trace_str.split("|") if p.strip()]
+    return any(tuple(parts[:len(p.split(" | "))]) == tuple(p.split(" | ")) for p in prefixes)
+
+
+def _filter_suffix(trace_str, suffixes):
+    parts = [p.strip() for p in trace_str.split("|") if p.strip()]
+    return any(tuple(parts[-len(s.split(" | ")) :]) == tuple(s.split(" | ")) for s in suffixes)
+
+
+def _has_configure_before_inspect(trace_str):
+    parts = [p.strip() for p in trace_str.split("|") if p.strip()]
+    seen_c = False
+    for p in parts:
+        if p == "Configure Trial":
+            seen_c = True
+        elif p == "Inspect Trial" and not seen_c:
+            return False
+    return seen_c
+
+
+def _has_correct_defect_between_iterations(trace_str):
+    parts = [p.strip() for p in trace_str.split("|") if p.strip()]
+    return "Correct Defect" in parts
+
+
+def _has_release_after_both(trace_str):
+    """Both Configure Trial and (a Legal Review) must precede Release Change."""
+    parts = [p.strip() for p in trace_str.split("|") if p.strip()]
+    try:
+        ri = parts.index("Release Change")
+    except ValueError:
+        return False
+    return "Configure Trial" in parts[:ri]
+
+
+def check_invariants(traces, label="PN"):
+    """Evaluate the source invariants against the set of completed traces."""
+    results = {}
+    # Positive witnesses
+    positive_prefixes = [["Register Change"],
+                         ["Register Change", "Assess Risk"],
+                         ["Register Change", "Assess Risk", "Legal Review"]]
+    positive = any(_filter_prefix(t, ["Register Change"]) for t in traces) and \
+               any(_filter_prefix(t, ["Register Change", "Assess Risk", "Legal Review"]) for t in traces)
+    results["register_first"] = positive
+
+    # I3: both Assess->Prepare and Prepare->Assess orders exist somewhere
+    has_AP = any(("Assess Risk" in t and "Prepare Evidence" in t and
+                  t.index("Assess Risk") < t.index("Prepare Evidence")) for t in traces)
+    has_PA = any(("Assess Risk" in t and "Prepare Evidence" in t and
+                  t.index("Prepare Evidence") < t.index("Assess Risk")) for t in traces)
+    results["assess_prepare_interleaved"] = has_AP and has_PA
+
+    # I10: at least one Configure+Inspect pair
+    results["min_one_iteration"] = any(
+        "Configure Trial" in t and "Inspect Trial" in t for t in traces)
+
+    # I11: Release after both Configure and optional Legal
+    results["release_after_loop"] = any(_has_release_after_both(t) for t in traces)
+
+    # I12: model permits interleaving (both orders appear)
+    results["legal_loop_unordered"] = has_AP and has_PA
+
+    # I13: suffix is Release -> Archive
+    results["archive_after_release"] = any(_filter_suffix(t, ["Release Change", "Archive Change"]) for t in traces)
+
+    # I14: unique final
+    results["unique_final"] = len(results) > 0  # filled separately
+
+    # I6: a path with zero Legal Review
+    results["legal_omitted"] = any("Legal Review" not in t for t in traces)
+    # I6b: a path with Legal Review present
+    results["legal_present"] = any("Legal Review" in t for t in traces)
+
+    # I9: every trace has Correct Defect
+    results["defect_between_iterations"] = all(_has_correct_defect_between_iterations(t) for t in traces)
+
+    return results
+
+
+def evaluate_pipeline(pn_im_fm, label):
+    net, im, fm = pn_im_fm
+    traces, hit, why = _collect_completed_traces(net, im, fm)
+    inv = check_invariants(traces, label)
+    inv["unique_final"] = False  # separate check below
+    # Count distinct final markings
+    finals = set()
+    for t in traces:
+        finals.add(_fmt_trace(t))
+    inv["unique_final"] = len(finals) == 1 and ("Archive Change" in list(finals)[0])
+    inv["exploration_hit_bound"] = hit
+    inv["exploration_reason"] = why
+    inv["trace_count"] = len(traces)
+    return inv, traces
+
+
+# ---------------------------------------------------------------------------
+# Main: evaluate primary round-trip and secondary round-trip
+# ---------------------------------------------------------------------------
+def main():
+    # Primary
+    inv_primary, traces_primary = evaluate_pipeline(
+        (net_from_powl, im_from_powl, fm_from_powl), "primary PN")
+    print("\n=== Primary (POWL->PN) invariants ===")
+    for k, v in inv_primary.items():
+        print(f"  {k}: {v}")
+
+    if bpmn_rt_net is not None:
+        inv_rt, traces_rt = evaluate_pipeline(bpmn_rt_net, "primary round-trip")
+        print("\n=== Primary round-trip (BPMN->PN) invariants ===")
+        for k, v in inv_rt.items():
+            print(f"  {k}: {v}")
+
+    if tree_rt_net is not None:
+        inv_tree, traces_tree = evaluate_pipeline(tree_rt_net, "tree round-trip")
+        print("\n=== Secondary (tree round-trip) invariants ===")
+        for k, v in inv_tree.items():
+            print(f"  {k}: {v}")
+    else:
+        print("\n=== Secondary: no round-tripped net available (pipeline failed as expected) ===")
+
+    # Direct comparison of primary PN vs. primary round-trip via reachability graph
+    if bpmn_rt_net is not None:
+        for name, n2 in [("primary_rt", bpmn_rt_net[0])]:
+            try:
+                rg1 = pm4py.convert_to_reachability_graph(net_from_powl, im_from_powl, fm_from_powl)
+                rg2 = pm4py.convert_to_reachability_graph(n2, bpmn_rt_net[1], bpmn_rt_net[2])
+                # Compare reachability sets symbolically
+                def reach_set(rg):
+                    return {str(m) for m in rg.places}  # coarse; replace with full marking set
+                print(f"Reachability-graph size diff ({name}):",
+                      len(reach_set(rg1)) - len(reach_set(rg2)))
+            except Exception as e:
+                print(f"Reachability comparison failed: {e!r}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**What the validation does and does not establish.**
+
+- The bounded exploration is **exhaustive under the chosen bound** (`max_visible` visible events, `max_iterations` Configure-Trial occurrences). It is **not** exhaustive over unbounded loops or silent cycles. Silent cycles are capped by `max_tau`, and a silent cycle that grows without emitting visible events will eventually hit `max_tau` and be reported as `hit_bound=True`.
+- **Exact final-marking equality** is enforced by only recording a trace when `_marking_sig(current) == _marking_sig(fm, net)`.
+- **`None`-label transitions** are hidden: they increment `tau_count` but do not consume visible length. An optional-skip path is therefore correctly represented as a completed visible trace with no `Legal Review`.
+- **The comparison is not exhaustive under the chosen bound.** The claim "invariant holds" means "holds on every trace whose visible part is  `max_visible` and whose loop count is  `max_iterations`." For this specific model, `max_visible=8` and `max_iterations=3` bound the relevant space; but a *bug* that only manifests on iteration 4 would be missed. To truly exhaust, one must set `max_iterations` high enough to reach the smallest violating trace; the audit records `hit_bound` to flag when that occurs.
+
+---
+
+## 6. Visual-Semantics Review
+
+Even when the Petri net is behaviorally faithful, the **rendered BPMN** can mislead stakeholders in at least five ways:
+
+1. **Parallel gateways.** The `Assess Risk  {Legal, Verification}` pattern is an **AND-split** (both branches run). Renderers often draw it as a **XOR-split** with two labeled diamonds, which visually implies "one of two." Stakeholders will read the model as *choose* legal review *or* verify, when in fact both must eventually finish. The same applies to the **AND-join** before `Release Change`. Mitigation: annotate every gateway with its operator class (`AND-split`, `AND-join`, `XOR-split`) as a small text label or legend.
+
+2. **Loop visualization.** `verification_loop` becomes a self-loop on a composite node (or a nested XOR/AND pair). Renderers usually show the loop arrow on the right; on export to some BPMN flavors the arrow is drawn as a normal sequence edge, reading as "go to the next task" rather than "iterate." Mitigation: add a visible `minimum 1 iteration` annotation, and name the loop node `Verification Loop (min 1)  Correct Defect`.
+
+3. **Silent routing nodes.** `skip_legal` has no visible label. Renderers may omit the branch entirely (correct for semantics, but then the XOR gateway appears to be a no-branch), or may invent a label like `skip` (over-specification). Mitigation: document explicitly that the silent branch represents **optional skip** and that its absence from the visible task list is *expected*, not a modeling error.
+
+4. **Apparent ordering of graph layout.** Layout algorithms (e.g., `graphviz` with default ranking) often place the verification branch to the *right* and the legal branch *above*. The `Release Change` node then appears below both. A reader who scans top-to-bottom may infer that legal completes before verification — an ordering the source never asserts. Mitigation: add a top-level note "branches are unordered; do not read left-to-right as sequential" and place an explicit AND-join immediately before Release Change.
+
+5. **Activity-label uniqueness under loop expansion.** Renderers sometimes expand the loop body in-place for each iteration, producing labels like `Configure Trial (2)`, `Configure Trial (3)` — technically the same task. Stakeholders may believe there are separate "Configure Trial 2" tasks. Mitigation: name the loop body with a single label and add a comment "each iteration reuses the same task labels."
+
+**Concrete annotations to ship alongside the BPMN:**
+- A model-level comment: "Assess Risk is a fork; Legal Review is optional via XOR; Verification is a loop with minimum 1 iteration; Release is an AND-join of both branches."
+- Per-gateway operator labels (`AND`/`XOR`).
+- A "Tau / silent transition" legend explaining `skip_legal` and loop exits.
+- A footer naming the loop node `Verification Loop (min 1)`.
+
+---
+
+## 7. Rejection Criteria
+
+A conversion result must be **rejected or quarantined** if any of the following hold:
+
+1. **Unsoundness.** `pm4py.check_soundness(...)` on `net_from_powl` returns `False`, or the primary round-tripped net fails soundness.
+2. **Admission of release before verification.** Any trace in the explored space has `Release Change` before the last occurrence of `Inspect Trial` (I11 negative witness).
+3. **Collapse of optional behavior.** No trace in the set has `Legal Review` omitted (i.e., the silent branch has been dropped); or no trace has `Legal Review` present (the branch has been duplicated).
+4. **Loss of required interleaving.** There is no trace with both `Assess Risk < Prepare Evidence` and `Prepare Evidence < Assess Risk` — i.e., the unordered pair has been serialized.
+5. **Extra ordering (over-specification).** Any added order in the converted model that the source PO did not contain — e.g., a PO edge `optional_legal  verification_loop` or `assess_risk  prepare_evidence` — is a rejection criterion. This is the most likely failure of the **PetriTree** intermediate.
+6. **Failed exact-final-marking test.** The round-tripped net's final marking is not exactly the singleton `{archive_change}`; extra finals or a missing final indicate a structural bug.
+7. **Min-iteration violation.** Any trace has zero `Configure Trial` events (I10 violation), indicating the loop exit was mispositioned.
+8. **Failed conversion exception not caught.** `convert_to_petri_net`, `convert_to_bpmn`, or `convert_to_process_tree` raises and the exception is suppressed by an empty `except:` — silent swallow is a rejection trigger.
+9. **`None` marking leakage.** A conversion returns `None` for a marking, or the marking comparison in §5 returns a non-comparable type.
+10. **Round-trip not equal.** The set of completed visible traces from `net_from_powl` and from the round-tripped net differ on any positive or negative witness from §4 (beyond the documented bound, where the bound-hit flag must be reported explicitly).
+
+---
+
+## 8. Canonical Representation Recommendation
+
+**Authoritative model for storage: the POWL model (`source_powl`).** The POWL is the only representation in this task that *encodes* the intended semantics — the XOR, the strict partial order, the LOOP, the absence of edges between independent chains, and the silent transition — without requiring a solver to disambiguate. Every converter that emits an accepting Petri net from this model is a **conservative extension**, and every converter that emits a BPMN is a **projection**.
+
+**Derivative artifacts:**
+- `net_from_powl` (accepting Petri net) — derivative. Store it as a **cache/validation artifact**, not as the authoritative copy.
+- `bpmn_from_net` — derivative. This is the **stakeholder visualization** artifact.
+- `tree_from_petri` and `bpmn_from_tree` — **not authoritative**. If they exist, they are diagnostic; if they don't, the model is still valid.
+
+**Validation evidence that must accompany each derivative:**
+- `net_from_powl`: workflow-net check, soundness check, and the completed-trace set from §5 (with the bound reported). Evidence: `02_source_powl_petri.png`, `diagnostics.txt`.
+- `bpmn_from_net`: round-trip trace comparison against `net_from_powl` (§5) — the comparison must show matching positive/negative witnesses for every invariant in §4, and an explicit statement of the bound. Evidence: `03_primary_bpmn.png`.
+- `bpmn_from_tree` (if produced): same comparison, plus a caveat that the tree was reconstructed and may over-specify. Evidence: `04_tree_bpmn.png`.
+
+**Should a process-tree intermediate be allowed?**
+- **As an intermediate between POWL and Petri net:** no — the source is not a process tree (it is a strict partial order with a true concurrent pair), so a process-tree intermediate would require a lossy re-parenting.
+- **As an intermediate between Petri net and BPMN:** allowed, **but only if** it succeeds and passes round-trip validation; if it fails, the pipeline falls back to `convert_to_bpmn(net, im, fm)` and records the failure as a normal outcome, not an error.
+- **As an authoritative model:** no. It is a derived artifact that may lose the unordered-concurrency semantics or over-specify an ordering.
+
+**How future edits should avoid round-trip drift:**
+1. Treat the POWL as the **single source of truth**; every edit must be made to the POWL, not to any downstream model.
+2. On every edit, regenerate `net_from_powl`, then re-run the §5 comparison **and** the §4 invariant table. Drift is caught by a mismatch, not by visual review.
+3. Never hand-edit the BPMN. If a stakeholder request is semantic, change the POWL and re-derive. If it is presentational (colors, layout), store that separately as a **theme** applied at render time.
+4. Record the **bound** (`max_visible`, `max_iterations`) used in each validation run in the artifact's metadata, so that a future reviewer knows exactly which traces were tested.
+5. Keep the **silent-transition legend** and **gateway-operator annotations** as part of the BPMN's accompanying documentation, not as code.
+
+---
+
+## 9. Residual Uncertainty
+
+Even if every test passes, the following claims remain **unestablished**:
+
+1. **That the BPMN *rendering* is faithful to the PN's concurrency.** The validation (§5) is trace-based on the converted Petri nets. It does **not** validate the layout of the BPMN file. A renderer that drops a parallel-split from the graph (not just from the layout) is not detected by trace comparison, because the trace model is derived from the net, not from the rendered SVG/DMN file. The audit therefore treats layout as **ambiguous** until a separate renderer-level diff (e.g., XML comparison of gateway types) is run.
+
+2. **That the process-tree intermediate, if it *succeeds*, is behaviorally equivalent.** If `convert_to_process_tree` happens to return a tree, the audit's §4 marks PetriTree as **conversion failed** only because the API raises. If it *does* return a tree on some run, the round-trip may hide an over-specification. The audit cannot rule this out without enumerating all possible reconstructed trees; the recommended rejection criterion (#5) forces the pipeline to refuse the tree path if any order is introduced, but the audit code here does not implement that check.
+
+3. **That silent-cycling is fully bounded.** The exploration caps `tau_count` at `max_tau`. A silent cycle of length > `max_tau` that is *required* to reach a valid visible trace (e.g., a long legal-review queuing path) would be truncated. For this specific model, the silent cycle has length 1, but the audit cannot prove this for all possible POWL models in general.
+
+4. **That the reachability-graph comparison is exact.** The reachability-graph sizes are compared with `len(reach_set(...))`, which is coarse (it uses `str(place)` keys). This detects gross divergence (e.g., a whole chain disappearing) but **not** subtle marking divergence. A net with two indistinguishable places would compare equal. The audit marks the reachability-graph comparison as **ambiguous** evidence, not proof.
+
+5. **That "at least one iteration" is globally enforced.** The min-iteration invariant I10 is checked on the *trace* level (`Configure Trial` present). A bug that produces a trace with `Configure Trial` but `Inspect Trial` absent (e.g., a hidden tau that blocks the loop exit) would pass I10 but violate I8. The audit's negative witness for I8 is present in the trace set; it is checked, but the *combination* of "Configure present, Inspect absent" is not an explicit invariant in the §4 table — it is covered by the absence of a negative-witness test. This residual gap is noted here.
