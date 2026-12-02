@@ -601,6 +601,7 @@ _REASONING_PATTERNS = (
     r"kimi-k3\.1-pro(?:-|$)",
     r"minimax-m3\.1-flash(?:-|$)",
     r"hy4(?:-|$)",
+    r"glm-5\.4(?:-|$)",
 )
 
 _HIDDEN_REASONING_PATTERNS = (
