@@ -602,6 +602,7 @@ _REASONING_PATTERNS = (
     r"minimax-m3\.1-flash(?:-|$)",
     r"hy4(?:-|$)",
     r"glm-5\.4(?:-|$)",
+    r"ergo-1\.0(?:-|$)",
 )
 
 _HIDDEN_REASONING_PATTERNS = (
