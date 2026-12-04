@@ -600,6 +600,8 @@ _REASONING_PATTERNS = (
     r"mistral-large-4-0(?:-|$)",
     r"kimi-k3\.1-pro(?:-|$)",
     r"minimax-m3\.1-flash(?:-|$)",
+    r"minimax-m4(?:-|$)",
+    r"qwen4-35b-a3b(?:-|$)",
     r"hy4(?:-|$)",
     r"glm-5\.4(?:-|$)",
     r"ergo-1\.0(?:-|$)",
