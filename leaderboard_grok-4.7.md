@@ -10,7 +10,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | gpt-6.2-astra-XHIGH            | **42.6** | :x:                | :white_check_mark: | **5.3**              | **5.4**              | :mage_woman: **5.3** | **5.4**              | :mage_woman: **5.4** | **5.3**              | **5.2**              | **5.3**              |
 | gpt-6.2-sol-XHIGH              | **42.3** | :x:                | :white_check_mark: | **5.3**              | **5.4**              | :mage_woman: **5.3** | **5.3**              | **5.3**              | **5.2**              | **5.3**              | **5.3**              |
 | claude-fable-5-2-high          | **41.9** | :x:                | :white_check_mark: | **5.2**              | **5.2**              | **5.2**              | :mage_woman: **5.5** | **5.2**              | **5.2**              | 5.1                  | **5.2**              |
-| moonshotaikimi-k3.1-pro        | **41.9** | :white_check_mark: | :white_check_mark: | **5.2**              | **5.2**              | **5.2**              | **5.4**              | **5.3**              | **5.2**              | 5.0                  | **5.3**              |
+| moonshotaikimi-k3.1-pro        | **41.9** | :white_check_mark: | :white_check_mark: | **5.2**              | **5.2**              | **5.2**              | **5.4**              | **5.3**              | **5.2**              | 5.1                  | **5.3**              |
 | gpt-6-sol-XHIGH                | **41.8** | :x:                | :white_check_mark: | **5.2**              | **5.2**              | **5.2**              | **5.3**              | **5.3**              | **5.2**              | **5.2**              | **5.2**              |
 | gpt-5.6-sol-XHIGH              | **41.7** | :x:                | :white_check_mark: | **5.2**              | **5.3**              | **5.1**              | **5.3**              | **5.2**              | **5.2**              | **5.2**              | **5.2**              |
 | GPT-5.6-Sol-Pro                | **41.7** | :x:                | :white_check_mark: | **5.2**              | **5.3**              | **5.2**              | 5.1                  | **5.3**              | **5.2**              | **5.2**              | **5.2**              |
@@ -31,7 +31,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | qwen3.8-max-2026-09-02         | **39.2** | :x:                | :white_check_mark: | 4.8                  | 4.8                  | **5.0**              | 5.1                  | 4.8                  | 5.0                  | 4.8                  | 4.9                  |
 | gpt-5.6-sol-NONE               | **39.2** | :x:                | :x:                | 5.0                  | 4.6                  | 4.9                  | 4.8                  | 4.8                  | 5.1                  | 4.9                  | 5.1                  |
 | gpt-5.6-luna-XHIGH             | **39.2** | :x:                | :white_check_mark: | 5.0                  | 4.6                  | 4.8                  | 4.9                  | 5.0                  | 4.8                  | 5.1                  | 5.1                  |
-| amazonergo-1.0                 | **39.2** | :white_check_mark: | :white_check_mark: | 5.0                  | 4.8                  | 4.5                  | 5.1                  | 5.0                  | 4.9                  | 5.0                  | 5.0                  |
+| amazonergo-1.0                 | **39.2** | :white_check_mark: | :white_check_mark: | 4.9                  | 4.8                  | 4.5                  | 5.1                  | 5.0                  | 4.9                  | 5.0                  | 5.0                  |
 | deepseek-v4.1-flash-1017       | **39.1** | :white_check_mark: | :white_check_mark: | 5.0                  | 4.8                  | 4.6                  | 4.9                  | 4.9                  | 5.0                  | 4.9                  | 5.0                  |
 | stepfunstep-5                  | **39.1** | :white_check_mark: | :white_check_mark: | 5.0                  | 4.7                  | 4.6                  | 4.8                  | 5.0                  | 5.0                  | 5.0                  | 4.9                  |
 | gpt-5.4-XHIGH                  | **38.9** | :x:                | :white_check_mark: | 5.1                  | 4.3                  | 4.7                  | 5.0                  | 5.1                  | 4.9                  | 4.9                  | 5.0                  |
@@ -43,7 +43,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | qwen3.8-2.4t-a95b              | **38.2** | :white_check_mark: | :white_check_mark: | 5.0                  | 4.0                  | 4.8                  | 5.0                  | 4.7                  | 4.9                  | 4.8                  | 5.0                  |
 | minimaxminimax-m3.1-flash      | **38.2** | :white_check_mark: | :white_check_mark: | 5.0                  | 4.6                  | 4.7                  | 4.5                  | 4.6                  | 4.9                  | 4.9                  | 5.0                  |
 | deepseek-v4.1-flash            | **38.2** | :white_check_mark: | :white_check_mark: | 4.9                  | 4.7                  | 4.7                  | 4.8                  | 4.8                  | 4.8                  | 4.7                  | 4.8                  |
-| qwen4-max                      | **38.0** | :white_check_mark: | :white_check_mark: | **5.2**              | 3.5                  | 4.8                  | 4.5                  | 5.0                  | 5.0                  | 4.9                  | 5.0                  |
+| qwen4-max                      | **38.0** | :white_check_mark: | :white_check_mark: | **5.2**              | 3.5                  | 4.8                  | 4.5                  | 5.1                  | 5.0                  | 4.9                  | 5.0                  |
 | googlegemini-4-argon           | **37.9** | :x:                | :white_check_mark: | 4.7                  | 4.3                  | 4.9                  | 4.8                  | 4.9                  | 4.8                  | 4.9                  | 4.7                  |
 | grok-4.5                       | **37.9** | :x:                | :white_check_mark: | 5.0                  | 4.4                  | 4.7                  | 4.7                  | 4.7                  | 4.7                  | 4.8                  | 4.8                  |
 | googlegemini-4-carbon          | **37.9** | :x:                | :white_check_mark: | 4.3                  | 3.8                  | **5.0**              | 4.7                  | 5.1                  | 5.0                  | 4.9                  | 5.0                  |
@@ -52,6 +52,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | metamuse-spark-1.3             | **37.3** | :x:                | :white_check_mark: | 4.9                  | 4.5                  | 4.7                  | 4.8                  | 4.8                  | 4.7                  | 4.8                  | 4.2                  |
 | Grok-4.5-Heavy                 | **37.0** | :x:                | :white_check_mark: | 4.8                  | 4.1                  | 4.6                  | 4.7                  | 4.7                  | 4.5                  | 4.8                  | 4.8                  |
 | inceptionmercury-3             | **37.0** | :white_check_mark: | :white_check_mark: | 4.6                  | 4.4                  | 4.7                  | 4.6                  | 4.7                  | 4.5                  | 4.7                  | 4.8                  |
+| minimaxminimax-m4              | **36.4** | :white_check_mark: | :white_check_mark: | 5.1                  | 2.8                  | 4.9                  | 4.0                  | 4.5                  | 4.5                  | **5.2**              | **5.3**              |
 | qwen3.8-flash                  | **36.2** | :white_check_mark: | :white_check_mark: | 4.8                  | 3.9                  | 4.7                  | 4.4                  | 4.0                  | 4.9                  | 4.7                  | 4.9                  |
 | metamuse-spark-open            | **36.2** | :white_check_mark: | :white_check_mark: | 4.7                  | 4.3                  | 4.5                  | 4.3                  | 4.6                  | 4.6                  | 4.5                  | 4.8                  |
 | tencenthy4-flash               | **36.1** | :white_check_mark: | :white_check_mark: | 4.9                  | 3.3                  | **5.0**              | 4.7                  | 4.1                  | 4.4                  | 4.9                  | 4.9                  |
@@ -59,6 +60,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | gemini-3.8-flash-high          | **36.1** | :x:                | :white_check_mark: | 4.4                  | 4.5                  | 4.4                  | 4.6                  | 4.6                  | 4.6                  | 4.6                  | 4.4                  |
 | gpt-5.1-high                   | **36.1** | :x:                | :white_check_mark: | 4.6                  | 4.3                  | 4.4                  | 4.3                  | 4.6                  | 4.4                  | 4.7                  | 4.8                  |
 | qwen3.8-27b                    | **36.0** | :white_check_mark: | :white_check_mark: | 4.6                  | 3.2                  | 4.8                  | 4.5                  | 4.5                  | 4.7                  | 4.8                  | 4.9                  |
+| qwen4-35b-a3b                  | **35.6** | :white_check_mark: | :white_check_mark: | 4.9                  | 2.8                  | 4.6                  | 4.2                  | 4.7                  | 4.8                  | 4.7                  | 4.8                  |
 | mistralaimistral-large-4-0     | **35.2** | :white_check_mark: | :white_check_mark: | 4.5                  | 4.0                  | 4.6                  | 4.1                  | 4.7                  | 4.1                  | 4.6                  | 4.8                  |
 | gemini-3.7-flash-high          | **35.1** | :x:                | :white_check_mark: | 4.5                  | 4.4                  | 4.3                  | 4.4                  | 4.5                  | 4.3                  | 4.4                  | 4.2                  |
 | metamuse-spark-1.2             | **35.1** | :x:                | :white_check_mark: | 4.6                  | 4.2                  | 4.4                  | 4.0                  | 4.7                  | 4.5                  | 4.7                  | 4.0                  |
@@ -69,35 +71,35 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | deepseek-v4-flash-0731         | **34.4** | :white_check_mark: | :white_check_mark: | 4.2                  | 3.8                  | 4.2                  | 4.6                  | 4.5                  | 4.2                  | 4.2                  | 4.7                  |
 | thinkingmachinesinkling        | **34.3** | :x:                | :white_check_mark: | 4.3                  | 3.7                  | 4.4                  | 4.1                  | 4.3                  | 4.5                  | 4.4                  | 4.6                  |
 | claude-sonnet-5                | **34.1** | :x:                | :x:                | 4.3                  | 3.5                  | 4.7                  | 4.0                  | 3.7                  | 4.5                  | 4.7                  | 4.7                  |
-| z-aiglm-5.3                    | **33.8** | :white_check_mark: | :white_check_mark: | 4.9                  | 2.2                  | 4.6                  | 3.0                  | 4.3                  | 5.0                  | 4.8                  | 5.0                  |
+| z-aiglm-5.3                    | **33.8** | :white_check_mark: | :white_check_mark: | 4.9                  | 2.2                  | 4.5                  | 3.0                  | 4.3                  | 5.0                  | 4.8                  | 5.0                  |
 | tencenthy3                     | **33.5** | :white_check_mark: | :white_check_mark: | 4.2                  | 4.1                  | 4.1                  | 4.2                  | 4.0                  | 4.5                  | 4.7                  | 3.8                  |
 | xiaomimimo-v2.6-flash          | **33.5** | :white_check_mark: | :white_check_mark: | 4.7                  | 2.1                  | 4.6                  | 3.9                  | 4.3                  | 4.4                  | 4.6                  | 4.9                  |
 | z-aiglm-5.3-flash              | **33.4** | :white_check_mark: | :white_check_mark: | 4.7                  | 3.4                  | 4.6                  | 3.3                  | 4.1                  | 4.5                  | 3.9                  | 4.9                  |
 | z-aiglm-5.2                    | **33.1** | :white_check_mark: | :white_check_mark: | 4.2                  | 3.8                  | 3.9                  | 4.2                  | 4.3                  | 4.3                  | 4.2                  | 4.2                  |
 | gemini-3.6-flash               | **32.8** | :x:                | :white_check_mark: | 4.1                  | 3.8                  | 4.2                  | 4.1                  | 4.1                  | 4.2                  | 4.4                  | 4.0                  |
-| thinkingmachinesinkling-small  | **32.8** | :x:                | :white_check_mark: | 4.1                  | 3.6                  | 4.3                  | 3.5                  | 4.1                  | 4.4                  | 4.5                  | 4.3                  |
+| thinkingmachinesinkling-small  | **32.8** | :x:                | :white_check_mark: | 4.1                  | 3.6                  | 4.2                  | 3.5                  | 4.1                  | 4.4                  | 4.5                  | 4.3                  |
 | gemini-3.1-pro                 | **32.3** | :x:                | :white_check_mark: | 4.1                  | 3.8                  | 4.1                  | 4.0                  | 4.0                  | 4.1                  | 4.1                  | 4.2                  |
 | deepseek-v4-pro                | **31.9** | :white_check_mark: | :white_check_mark: | 3.9                  | 3.6                  | 3.9                  | 3.6                  | 4.0                  | 4.1                  | 4.4                  | 4.3                  |
 | xiaomimimo-v2.5-pro            | **31.6** | :white_check_mark: | :white_check_mark: | 4.1                  | 3.1                  | 3.9                  | 3.8                  | 4.1                  | 4.3                  | 4.1                  | 4.2                  |
-| xiaomimimo-v2.6-pro            | **31.2** | :white_check_mark: | :white_check_mark: | 4.5                  | 1.8                  | 4.8                  | 3.8                  | 3.6                  | 3.9                  | 4.0                  | 4.9                  |
+| xiaomimimo-v2.6-pro            | **31.2** | :white_check_mark: | :white_check_mark: | 4.4                  | 1.8                  | 4.8                  | 3.8                  | 3.6                  | 3.9                  | 4.0                  | 4.9                  |
 | metamuse-glimmer-30b           | **30.8** | :white_check_mark: | :white_check_mark: | 3.8                  | 3.7                  | 3.9                  | 3.2                  | 3.7                  | 4.0                  | 4.4                  | 4.3                  |
 | minimaxminimax-m3              | **29.8** | :white_check_mark: | :white_check_mark: | 4.0                  | 3.7                  | 3.8                  | 2.4                  | 3.3                  | 4.1                  | 4.3                  | 4.3                  |
 | upstagesolar-mini-4-5          | **29.1** | :white_check_mark: | :x:                | 3.7                  | 3.0                  | 3.6                  | 2.8                  | 3.6                  | 3.8                  | 4.2                  | 4.3                  |
 | gemini-3.5-flash-lite          | **28.9** | :x:                | :white_check_mark: | 3.5                  | 3.2                  | 3.7                  | 3.1                  | 3.4                  | 3.8                  | 4.1                  | 4.0                  |
 | qwen3.6-27b                    | **28.6** | :white_check_mark: | :white_check_mark: | 3.7                  | 3.0                  | 3.5                  | 2.8                  | 3.5                  | 3.6                  | 4.2                  | 4.2                  |
-| qwen3.5-397b-a17b              | **27.6** | :white_check_mark: | :white_check_mark: | 3.4                  | 3.0                  | 3.3                  | 3.4                  | 3.3                  | 3.4                  | 4.1                  | 3.9                  |
+| qwen3.5-397b-a17b              | **27.7** | :white_check_mark: | :white_check_mark: | 3.4                  | 3.0                  | 3.3                  | 3.4                  | 3.3                  | 3.4                  | 4.1                  | 3.9                  |
 | o3-2025-04-16                  | **27.5** | :x:                | :white_check_mark: | 3.4                  | 3.0                  | 3.4                  | 3.1                  | 3.5                  | 3.6                  | 3.9                  | 3.7                  |
 | claude-haiku-4-5               | **27.1** | :x:                | :x:                | 3.5                  | 2.8                  | 3.4                  | 3.1                  | 3.1                  | 3.6                  | 3.9                  | 3.6                  |
-| qwen3.6-35b-a3b                | **26.3** | :white_check_mark: | :white_check_mark: | 3.3                  | 2.8                  | 3.3                  | 2.4                  | 3.4                  | 3.4                  | 3.9                  | 3.7                  |
+| qwen3.6-35b-a3b                | **26.3** | :white_check_mark: | :white_check_mark: | 3.3                  | 2.8                  | 3.3                  | 2.4                  | 3.4                  | 3.4                  | 3.9                  | 3.6                  |
 | grok-4.3                       | **26.2** | :x:                | :white_check_mark: | 3.2                  | 2.9                  | 3.0                  | 2.7                  | 3.3                  | 3.5                  | 3.9                  | 3.8                  |
 | mistral-large-2512             | **25.9** | :white_check_mark: | :x:                | 3.2                  | 3.1                  | 3.3                  | 2.9                  | 3.1                  | 3.4                  | 3.6                  | 3.4                  |
 | mistral-medium-3-5             | **25.6** | :white_check_mark: | :x:                | 3.2                  | 2.9                  | 3.0                  | 2.8                  | 3.0                  | 3.3                  | 3.7                  | 3.5                  |
 | nemotron-3.5-lightning         | **25.0** | :white_check_mark: | :white_check_mark: | 2.7                  | 2.3                  | 3.6                  | 2.6                  | 3.0                  | 3.3                  | 3.8                  | 3.7                  |
-| qwen3.5-122b-a10b              | **24.7** | :white_check_mark: | :white_check_mark: | 2.8                  | 2.5                  | 3.0                  | 2.8                  | 2.8                  | 3.3                  | 3.8                  | 3.6                  |
+| qwen3.5-122b-a10b              | **24.7** | :white_check_mark: | :white_check_mark: | 2.8                  | 2.5                  | 2.9                  | 2.8                  | 2.8                  | 3.3                  | 3.8                  | 3.6                  |
 | inceptionmercury-2.5-preview   | **23.9** | :white_check_mark: | :x:                | 2.9                  | 2.6                  | 2.9                  | 2.5                  | 2.9                  | 3.2                  | 3.5                  | 3.4                  |
 | ibm-granitegranite-4.2-8b      | **23.3** | :white_check_mark: | :white_check_mark: | 2.7                  | 2.4                  | 2.8                  | 2.3                  | 2.6                  | 3.4                  | 3.6                  | 3.4                  |
 | mistral-small-2603             | **23.2** | :white_check_mark: | :x:                | 2.9                  | 2.5                  | 3.0                  | 2.5                  | 2.8                  | 3.0                  | 3.4                  | 3.2                  |
-| ministral-14b-2512             | **22.6** | :white_check_mark: | :x:                | 2.5                  | 2.4                  | 3.0                  | 2.5                  | 2.7                  | 2.9                  | 3.3                  | 3.2                  |
+| ministral-14b-2512             | **22.5** | :white_check_mark: | :x:                | 2.5                  | 2.4                  | 3.0                  | 2.5                  | 2.7                  | 2.9                  | 3.3                  | 3.2                  |
 | ministral-8b-2512              | **21.7** | :white_check_mark: | :x:                | 2.5                  | 2.2                  | 2.7                  | 2.5                  | 2.7                  | 2.8                  | 3.2                  | 3.1                  |
 | gpt-4o-2024-11-20              | **21.6** | :x:                | :x:                | 2.4                  | 2.3                  | 2.4                  | 2.6                  | 2.3                  | 3.1                  | 3.4                  | 3.1                  |
 | ibm-granitegranite-4.1-8b      | **20.5** | :white_check_mark: | :x:                | 2.6                  | 2.3                  | 2.5                  | 2.2                  | 2.5                  | 2.7                  | 2.7                  | 3.0                  |
@@ -3034,6 +3036,67 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_06_digital_twin_experiments              | 6.5   |
 | cat08_07_contradictory_evidence_memo           | 7.0   |
 
+### minimaxminimax-m4   => 36.4 points
+
+| Question                                       | Score |
+| ---------------------------------------------- | ----- |
+| cat01_01_bottleneck_causality                  | 7.7   |
+| cat01_02_staggered_automation                  | 7.4   |
+| cat01_03_flag_mediation                        | 7.6   |
+| cat01_04_conformance_root_cause                | 6.9   |
+| cat01_05_mixed_drift_attribution               | 7.3   |
+| cat01_06_intervention_transportability         | 7.6   |
+| cat01_07_case_counterfactuals                  | 6.9   |
+| cat02_01_reconstruct_partial_queue             | 1.1   |
+| cat02_02_infer_queue_disciplines               | 2.8   |
+| cat02_03_fork_join_delay_decomposition         | 7.1   |
+| cat02_04_batching_vs_bulk_logging              | 7.6   |
+| cat02_05_nonstationary_queue_regimes           | 6.9   |
+| cat02_06_sla_survival_censoring                | 1.1   |
+| cat02_07_robust_multiskill_staffing            | 1.0   |
+| cat03_01_case_notion_tradeoffs                 | 7.4   |
+| cat03_02_relation_repair                       | 7.2   |
+| cat03_03_cross_instance_bottlenecks            | 7.4   |
+| cat03_04_incomplete_norm_conformance           | 7.4   |
+| cat03_05_execution_equivalence_clustering      | 7.4   |
+| cat03_06_compact_ocel_pipeline                 | 5.6   |
+| cat03_07_duplicate_tie_cleaning                | 6.9   |
+| cat04_01_dual_formalism_synthesis              | 8.0   |
+| cat04_02_unsound_petri_net_repair              | 7.8   |
+| cat04_03_hybrid_procedural_declarative         | 5.7   |
+| cat04_04_sparse_evidence_model_completion      | 2.2   |
+| cat04_05_behavioral_equivalence_simplification | 3.3   |
+| cat04_06_conversion_semantic_loss_audit        | 5.6   |
+| cat04_07_adversarial_model_review              | 7.4   |
+| cat05_01_norm_hierarchy_conflicts              | 6.9   |
+| cat05_02_compensating_controls                 | 7.3   |
+| cat05_03_data_aware_obligations                | 5.6   |
+| cat05_04_uncertain_temporal_conformance        | 7.2   |
+| cat05_05_delegation_resource_conformance       | 5.6   |
+| cat05_06_alignment_business_severity           | 7.8   |
+| cat05_07_normative_model_dialectic             | 5.0   |
+| cat06_01_latent_state_next_event               | 6.8   |
+| cat06_02_competing_clocks_remaining_time       | 7.2   |
+| cat06_03_censored_outcome_study                | 1.1   |
+| cat06_04_capacity_aware_early_warning          | 6.9   |
+| cat06_05_process_aware_explanation_audit       | 8.4   |
+| cat06_06_conformant_next_best_action           | 6.9   |
+| cat06_07_process_evidence_drift_diagnosis      | 7.8   |
+| cat07_01_reconcile_org_networks                | 7.6   |
+| cat07_02_formal_shadow_roles                   | 7.5   |
+| cat07_03_collusion_or_necessity                | 7.4   |
+| cat07_04_procedural_fairness_complexity        | 7.5   |
+| cat07_05_learning_fatigue_queue_pressure       | 7.6   |
+| cat07_06_dynamic_resource_assignment           | 6.9   |
+| cat07_07_restructuring_impact                  | 7.2   |
+| cat08_01_conflicting_evidence_redesign         | 7.5   |
+| cat08_02_demand_shock_robustness               | 7.6   |
+| cat08_03_automation_portfolio_dependencies     | 7.5   |
+| cat08_04_sustainability_redesign               | 8.0   |
+| cat08_05_disruption_resilience_recovery        | 7.8   |
+| cat08_06_digital_twin_experiments              | 7.2   |
+| cat08_07_contradictory_evidence_memo           | 7.6   |
+
 ### qwenqwen3.8-flash   => 36.2 points
 
 | Question                                       | Score |
@@ -3459,6 +3522,67 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_04_sustainability_redesign               | 7.1   |
 | cat08_05_disruption_resilience_recovery        | 7.2   |
 | cat08_06_digital_twin_experiments              | 6.7   |
+| cat08_07_contradictory_evidence_memo           | 6.9   |
+
+### qwen4-35b-a3b   => 35.6 points
+
+| Question                                       | Score |
+| ---------------------------------------------- | ----- |
+| cat01_01_bottleneck_causality                  | 6.7   |
+| cat01_02_staggered_automation                  | 6.9   |
+| cat01_03_flag_mediation                        | 7.3   |
+| cat01_04_conformance_root_cause                | 6.9   |
+| cat01_05_mixed_drift_attribution               | 7.1   |
+| cat01_06_intervention_transportability         | 6.9   |
+| cat01_07_case_counterfactuals                  | 7.2   |
+| cat02_01_reconstruct_partial_queue             | 6.1   |
+| cat02_02_infer_queue_disciplines               | 5.8   |
+| cat02_03_fork_join_delay_decomposition         | 6.3   |
+| cat02_04_batching_vs_bulk_logging              | 6.9   |
+| cat02_05_nonstationary_queue_regimes           | 1.0   |
+| cat02_06_sla_survival_censoring                | 1.0   |
+| cat02_07_robust_multiskill_staffing            | 1.0   |
+| cat03_01_case_notion_tradeoffs                 | 6.7   |
+| cat03_02_relation_repair                       | 6.1   |
+| cat03_03_cross_instance_bottlenecks            | 6.7   |
+| cat03_04_incomplete_norm_conformance           | 6.7   |
+| cat03_05_execution_equivalence_clustering      | 6.4   |
+| cat03_06_compact_ocel_pipeline                 | 6.8   |
+| cat03_07_duplicate_tie_cleaning                | 6.7   |
+| cat04_01_dual_formalism_synthesis              | 5.6   |
+| cat04_02_unsound_petri_net_repair              | 6.7   |
+| cat04_03_hybrid_procedural_declarative         | 6.1   |
+| cat04_04_sparse_evidence_model_completion      | 6.7   |
+| cat04_05_behavioral_equivalence_simplification | 6.1   |
+| cat04_06_conversion_semantic_loss_audit        | 5.6   |
+| cat04_07_adversarial_model_review              | 5.6   |
+| cat05_01_norm_hierarchy_conflicts              | 6.9   |
+| cat05_02_compensating_controls                 | 6.9   |
+| cat05_03_data_aware_obligations                | 6.9   |
+| cat05_04_uncertain_temporal_conformance        | 6.7   |
+| cat05_05_delegation_resource_conformance       | 6.1   |
+| cat05_06_alignment_business_severity           | 6.9   |
+| cat05_07_normative_model_dialectic             | 6.1   |
+| cat06_01_latent_state_next_event               | 6.9   |
+| cat06_02_competing_clocks_remaining_time       | 6.9   |
+| cat06_03_censored_outcome_study                | 7.1   |
+| cat06_04_capacity_aware_early_warning          | 7.1   |
+| cat06_05_process_aware_explanation_audit       | 6.8   |
+| cat06_06_conformant_next_best_action           | 6.8   |
+| cat06_07_process_evidence_drift_diagnosis      | 6.9   |
+| cat07_01_reconcile_org_networks                | 6.9   |
+| cat07_02_formal_shadow_roles                   | 7.0   |
+| cat07_03_collusion_or_necessity                | 6.8   |
+| cat07_04_procedural_fairness_complexity        | 6.1   |
+| cat07_05_learning_fatigue_queue_pressure       | 6.7   |
+| cat07_06_dynamic_resource_assignment           | 6.9   |
+| cat07_07_restructuring_impact                  | 6.9   |
+| cat08_01_conflicting_evidence_redesign         | 6.9   |
+| cat08_02_demand_shock_robustness               | 6.4   |
+| cat08_03_automation_portfolio_dependencies     | 7.1   |
+| cat08_04_sustainability_redesign               | 6.9   |
+| cat08_05_disruption_resilience_recovery        | 7.1   |
+| cat08_06_digital_twin_experiments              | 6.3   |
 | cat08_07_contradictory_evidence_memo           | 6.9   |
 
 ### mistralaimistral-large-4-0   => 35.2 points
@@ -5047,7 +5171,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_06_digital_twin_experiments              | 5.0   |
 | cat08_07_contradictory_evidence_memo           | 6.7   |
 
-### qwenqwen3.5-397b-a17b   => 27.6 points
+### qwenqwen3.5-397b-a17b   => 27.7 points
 
 | Question                                       | Score |
 | ---------------------------------------------- | ----- |
@@ -5779,7 +5903,7 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_06_digital_twin_experiments              | 4.5   |
 | cat08_07_contradictory_evidence_memo           | 5.5   |
 
-### ministral-14b-2512   => 22.6 points
+### ministral-14b-2512   => 22.5 points
 
 | Question                                       | Score |
 | ---------------------------------------------- | ----- |
