@@ -8,13 +8,11 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | z-aiglm-5.4                    | **39.4** | :white_check_mark: | :white_check_mark: | **5.0**              | **4.9**              | 4.8                  | 5.0                  | 4.9                  | **5.0**              | **4.9**              | 4.9                  |
 | amazonergo-1.0                 | **39.2** | :white_check_mark: | :white_check_mark: | **5.0**              | 4.8                  | 4.5                  | 5.1                  | **5.0**              | **4.9**              | **5.0**              | **5.0**              |
 | deepseek-v4.1-flash-1017       | **39.1** | :white_check_mark: | :white_check_mark: | **5.0**              | 4.8                  | 4.6                  | 4.9                  | 4.9                  | **5.0**              | **4.9**              | **5.0**              |
-| stepfunstep-5                  | **39.1** | :white_check_mark: | :white_check_mark: | **5.0**              | 4.7                  | 4.6                  | 4.8                  | **5.0**              | **5.0**              | **5.0**              | 4.9                  |
 | moonshotaikimi-k3              | **38.4** | :white_check_mark: | :white_check_mark: | **4.9**              | 4.3                  | **5.0**              | 5.0                  | 4.3                  | **4.9**              | **5.0**              | **5.0**              |
 | qwen3.8-2.4t-a95b              | **38.2** | :white_check_mark: | :white_check_mark: | **5.0**              | 4.0                  | 4.8                  | 5.0                  | 4.7                  | **4.9**              | 4.8                  | **5.0**              |
 | minimaxminimax-m3.1-flash      | **38.2** | :white_check_mark: | :white_check_mark: | **5.0**              | 4.6                  | 4.7                  | 4.5                  | 4.6                  | **4.9**              | **4.9**              | **5.0**              |
 | deepseek-v4.1-flash            | **38.2** | :white_check_mark: | :white_check_mark: | **4.9**              | 4.7                  | 4.7                  | 4.8                  | 4.8                  | 4.8                  | 4.7                  | 4.8                  |
 | deepseek-v4-pro-0813           | **37.5** | :white_check_mark: | :white_check_mark: | 4.7                  | 4.4                  | 4.7                  | 4.8                  | 4.7                  | 4.6                  | 4.7                  | 4.8                  |
-| inceptionmercury-3             | **37.0** | :white_check_mark: | :white_check_mark: | 4.6                  | 4.4                  | 4.7                  | 4.6                  | 4.7                  | 4.5                  | 4.7                  | 4.8                  |
 | minimaxminimax-m4              | **36.4** | :white_check_mark: | :white_check_mark: | **5.1**              | 2.8                  | **4.9**              | 4.0                  | 4.5                  | 4.5                  | :mage_woman: **5.2** | :mage_woman: **5.3** |
 | qwen3.8-flash                  | **36.2** | :white_check_mark: | :white_check_mark: | 4.8                  | 3.9                  | 4.7                  | 4.4                  | 4.0                  | **4.9**              | 4.7                  | 4.9                  |
 | metamuse-spark-open            | **36.2** | :white_check_mark: | :white_check_mark: | 4.7                  | 4.3                  | 4.5                  | 4.3                  | 4.6                  | 4.6                  | 4.5                  | 4.8                  |
@@ -41,7 +39,6 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | mistral-medium-3-5             | **25.6** | :white_check_mark: | :x:                | 3.2                  | 2.9                  | 3.0                  | 2.8                  | 3.0                  | 3.3                  | 3.7                  | 3.5                  |
 | nemotron-3.5-lightning         | **25.0** | :white_check_mark: | :white_check_mark: | 2.7                  | 2.3                  | 3.6                  | 2.6                  | 3.0                  | 3.3                  | 3.8                  | 3.7                  |
 | qwen3.5-122b-a10b              | **24.7** | :white_check_mark: | :white_check_mark: | 2.8                  | 2.5                  | 3.0                  | 2.8                  | 2.8                  | 3.3                  | 3.8                  | 3.6                  |
-| inceptionmercury-2.5-preview   | **23.9** | :white_check_mark: | :x:                | 2.9                  | 2.6                  | 2.9                  | 2.5                  | 2.9                  | 3.2                  | 3.5                  | 3.4                  |
 | ibm-granitegranite-4.2-8b      | **23.3** | :white_check_mark: | :white_check_mark: | 2.7                  | 2.4                  | 2.8                  | 2.3                  | 2.6                  | 3.4                  | 3.6                  | 3.4                  |
 | mistral-small-2603             | **23.2** | :white_check_mark: | :x:                | 2.9                  | 2.5                  | 3.0                  | 2.5                  | 2.8                  | 3.0                  | 3.4                  | 3.2                  |
 | ministral-14b-2512             | **22.6** | :white_check_mark: | :x:                | 2.5                  | 2.4                  | 3.0                  | 2.5                  | 2.7                  | 2.9                  | 3.3                  | 3.2                  |
@@ -294,67 +291,6 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_04_sustainability_redesign               | 7.4   |
 | cat08_05_disruption_resilience_recovery        | 7.3   |
 | cat08_06_digital_twin_experiments              | 6.9   |
-| cat08_07_contradictory_evidence_memo           | 6.9   |
-
-### stepfunstep-5   => 39.1 points
-
-| Question                                       | Score |
-| ---------------------------------------------- | ----- |
-| cat01_01_bottleneck_causality                  | 6.9   |
-| cat01_02_staggered_automation                  | 7.5   |
-| cat01_03_flag_mediation                        | 7.2   |
-| cat01_04_conformance_root_cause                | 6.9   |
-| cat01_05_mixed_drift_attribution               | 7.4   |
-| cat01_06_intervention_transportability         | 6.9   |
-| cat01_07_case_counterfactuals                  | 7.1   |
-| cat02_01_reconstruct_partial_queue             | 6.4   |
-| cat02_02_infer_queue_disciplines               | 6.9   |
-| cat02_03_fork_join_delay_decomposition         | 5.6   |
-| cat02_04_batching_vs_bulk_logging              | 6.9   |
-| cat02_05_nonstationary_queue_regimes           | 7.1   |
-| cat02_06_sla_survival_censoring                | 7.6   |
-| cat02_07_robust_multiskill_staffing            | 6.7   |
-| cat03_01_case_notion_tradeoffs                 | 5.0   |
-| cat03_02_relation_repair                       | 6.4   |
-| cat03_03_cross_instance_bottlenecks            | 6.9   |
-| cat03_04_incomplete_norm_conformance           | 6.9   |
-| cat03_05_execution_equivalence_clustering      | 6.1   |
-| cat03_06_compact_ocel_pipeline                 | 7.7   |
-| cat03_07_duplicate_tie_cleaning                | 6.9   |
-| cat04_01_dual_formalism_synthesis              | 7.6   |
-| cat04_02_unsound_petri_net_repair              | 7.7   |
-| cat04_03_hybrid_procedural_declarative         | 6.9   |
-| cat04_04_sparse_evidence_model_completion      | 7.4   |
-| cat04_05_behavioral_equivalence_simplification | 4.4   |
-| cat04_06_conversion_semantic_loss_audit        | 6.9   |
-| cat04_07_adversarial_model_review              | 7.5   |
-| cat05_01_norm_hierarchy_conflicts              | 6.9   |
-| cat05_02_compensating_controls                 | 7.5   |
-| cat05_03_data_aware_obligations                | 6.1   |
-| cat05_04_uncertain_temporal_conformance        | 8.2   |
-| cat05_05_delegation_resource_conformance       | 6.9   |
-| cat05_06_alignment_business_severity           | 6.9   |
-| cat05_07_normative_model_dialectic             | 7.5   |
-| cat06_01_latent_state_next_event               | 7.5   |
-| cat06_02_competing_clocks_remaining_time       | 7.4   |
-| cat06_03_censored_outcome_study                | 6.8   |
-| cat06_04_capacity_aware_early_warning          | 6.8   |
-| cat06_05_process_aware_explanation_audit       | 7.5   |
-| cat06_06_conformant_next_best_action           | 6.7   |
-| cat06_07_process_evidence_drift_diagnosis      | 7.6   |
-| cat07_01_reconcile_org_networks                | 7.2   |
-| cat07_02_formal_shadow_roles                   | 6.9   |
-| cat07_03_collusion_or_necessity                | 6.9   |
-| cat07_04_procedural_fairness_complexity        | 7.4   |
-| cat07_05_learning_fatigue_queue_pressure       | 7.5   |
-| cat07_06_dynamic_resource_assignment           | 6.9   |
-| cat07_07_restructuring_impact                  | 7.3   |
-| cat08_01_conflicting_evidence_redesign         | 7.3   |
-| cat08_02_demand_shock_robustness               | 6.9   |
-| cat08_03_automation_portfolio_dependencies     | 7.2   |
-| cat08_04_sustainability_redesign               | 6.9   |
-| cat08_05_disruption_resilience_recovery        | 7.4   |
-| cat08_06_digital_twin_experiments              | 6.7   |
 | cat08_07_contradictory_evidence_memo           | 6.9   |
 
 ### moonshotaikimi-k3   => 38.4 points
@@ -661,67 +597,6 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_05_disruption_resilience_recovery        | 7.1   |
 | cat08_06_digital_twin_experiments              | 6.9   |
 | cat08_07_contradictory_evidence_memo           | 6.9   |
-
-### inceptionmercury-3   => 37.0 points
-
-| Question                                       | Score |
-| ---------------------------------------------- | ----- |
-| cat01_01_bottleneck_causality                  | 7.2   |
-| cat01_02_staggered_automation                  | 6.4   |
-| cat01_03_flag_mediation                        | 6.3   |
-| cat01_04_conformance_root_cause                | 7.2   |
-| cat01_05_mixed_drift_attribution               | 6.5   |
-| cat01_06_intervention_transportability         | 6.0   |
-| cat01_07_case_counterfactuals                  | 6.4   |
-| cat02_01_reconstruct_partial_queue             | 4.0   |
-| cat02_02_infer_queue_disciplines               | 6.8   |
-| cat02_03_fork_join_delay_decomposition         | 7.2   |
-| cat02_04_batching_vs_bulk_logging              | 7.0   |
-| cat02_05_nonstationary_queue_regimes           | 7.2   |
-| cat02_06_sla_survival_censoring                | 7.0   |
-| cat02_07_robust_multiskill_staffing            | 4.6   |
-| cat03_01_case_notion_tradeoffs                 | 7.0   |
-| cat03_02_relation_repair                       | 6.4   |
-| cat03_03_cross_instance_bottlenecks            | 6.7   |
-| cat03_04_incomplete_norm_conformance           | 7.1   |
-| cat03_05_execution_equivalence_clustering      | 7.0   |
-| cat03_06_compact_ocel_pipeline                 | 6.5   |
-| cat03_07_duplicate_tie_cleaning                | 6.2   |
-| cat04_01_dual_formalism_synthesis              | 7.2   |
-| cat04_02_unsound_petri_net_repair              | 7.0   |
-| cat04_03_hybrid_procedural_declarative         | 4.2   |
-| cat04_04_sparse_evidence_model_completion      | 6.5   |
-| cat04_05_behavioral_equivalence_simplification | 7.2   |
-| cat04_06_conversion_semantic_loss_audit        | 6.5   |
-| cat04_07_adversarial_model_review              | 7.2   |
-| cat05_01_norm_hierarchy_conflicts              | 7.2   |
-| cat05_02_compensating_controls                 | 7.2   |
-| cat05_03_data_aware_obligations                | 7.2   |
-| cat05_04_uncertain_temporal_conformance        | 6.0   |
-| cat05_05_delegation_resource_conformance       | 6.0   |
-| cat05_06_alignment_business_severity           | 7.1   |
-| cat05_07_normative_model_dialectic             | 6.4   |
-| cat06_01_latent_state_next_event               | 6.7   |
-| cat06_02_competing_clocks_remaining_time       | 5.5   |
-| cat06_03_censored_outcome_study                | 6.5   |
-| cat06_04_capacity_aware_early_warning          | 6.5   |
-| cat06_05_process_aware_explanation_audit       | 7.2   |
-| cat06_06_conformant_next_best_action           | 6.5   |
-| cat06_07_process_evidence_drift_diagnosis      | 6.5   |
-| cat07_01_reconcile_org_networks                | 6.8   |
-| cat07_02_formal_shadow_roles                   | 7.0   |
-| cat07_03_collusion_or_necessity                | 6.5   |
-| cat07_04_procedural_fairness_complexity        | 7.0   |
-| cat07_05_learning_fatigue_queue_pressure       | 7.2   |
-| cat07_06_dynamic_resource_assignment           | 6.0   |
-| cat07_07_restructuring_impact                  | 6.4   |
-| cat08_01_conflicting_evidence_redesign         | 7.2   |
-| cat08_02_demand_shock_robustness               | 6.0   |
-| cat08_03_automation_portfolio_dependencies     | 7.0   |
-| cat08_04_sustainability_redesign               | 6.8   |
-| cat08_05_disruption_resilience_recovery        | 7.2   |
-| cat08_06_digital_twin_experiments              | 6.5   |
-| cat08_07_contradictory_evidence_memo           | 7.0   |
 
 ### minimaxminimax-m4   => 36.4 points
 
@@ -2308,67 +2183,6 @@ A score in the range **23-28** is considered **sufficient**; a score in the rang
 | cat08_05_disruption_resilience_recovery        | 5.0   |
 | cat08_06_digital_twin_experiments              | 4.4   |
 | cat08_07_contradictory_evidence_memo           | 5.0   |
-
-### inceptionmercury-2.5-preview   => 23.9 points
-
-| Question                                       | Score |
-| ---------------------------------------------- | ----- |
-| cat01_01_bottleneck_causality                  | 4.5   |
-| cat01_02_staggered_automation                  | 4.0   |
-| cat01_03_flag_mediation                        | 3.5   |
-| cat01_04_conformance_root_cause                | 4.0   |
-| cat01_05_mixed_drift_attribution               | 4.7   |
-| cat01_06_intervention_transportability         | 4.6   |
-| cat01_07_case_counterfactuals                  | 4.0   |
-| cat02_01_reconstruct_partial_queue             | 3.0   |
-| cat02_02_infer_queue_disciplines               | 3.5   |
-| cat02_03_fork_join_delay_decomposition         | 3.5   |
-| cat02_04_batching_vs_bulk_logging              | 4.5   |
-| cat02_05_nonstationary_queue_regimes           | 4.0   |
-| cat02_06_sla_survival_censoring                | 4.5   |
-| cat02_07_robust_multiskill_staffing            | 3.5   |
-| cat03_01_case_notion_tradeoffs                 | 4.0   |
-| cat03_02_relation_repair                       | 4.0   |
-| cat03_03_cross_instance_bottlenecks            | 4.6   |
-| cat03_04_incomplete_norm_conformance           | 4.5   |
-| cat03_05_execution_equivalence_clustering      | 4.5   |
-| cat03_06_compact_ocel_pipeline                 | 3.5   |
-| cat03_07_duplicate_tie_cleaning                | 3.5   |
-| cat04_01_dual_formalism_synthesis              | 3.0   |
-| cat04_02_unsound_petri_net_repair              | 4.5   |
-| cat04_03_hybrid_procedural_declarative         | 3.5   |
-| cat04_04_sparse_evidence_model_completion      | 3.5   |
-| cat04_05_behavioral_equivalence_simplification | 3.5   |
-| cat04_06_conversion_semantic_loss_audit        | 3.5   |
-| cat04_07_adversarial_model_review              | 4.0   |
-| cat05_01_norm_hierarchy_conflicts              | 4.0   |
-| cat05_02_compensating_controls                 | 4.5   |
-| cat05_03_data_aware_obligations                | 4.0   |
-| cat05_04_uncertain_temporal_conformance        | 3.0   |
-| cat05_05_delegation_resource_conformance       | 4.0   |
-| cat05_06_alignment_business_severity           | 4.5   |
-| cat05_07_normative_model_dialectic             | 4.5   |
-| cat06_01_latent_state_next_event               | 4.5   |
-| cat06_02_competing_clocks_remaining_time       | 4.0   |
-| cat06_03_censored_outcome_study                | 4.0   |
-| cat06_04_capacity_aware_early_warning          | 4.5   |
-| cat06_05_process_aware_explanation_audit       | 4.7   |
-| cat06_06_conformant_next_best_action           | 4.5   |
-| cat06_07_process_evidence_drift_diagnosis      | 6.0   |
-| cat07_01_reconcile_org_networks                | 4.5   |
-| cat07_02_formal_shadow_roles                   | 5.0   |
-| cat07_03_collusion_or_necessity                | 4.5   |
-| cat07_04_procedural_fairness_complexity        | 6.0   |
-| cat07_05_learning_fatigue_queue_pressure       | 5.5   |
-| cat07_06_dynamic_resource_assignment           | 4.5   |
-| cat07_07_restructuring_impact                  | 4.9   |
-| cat08_01_conflicting_evidence_redesign         | 5.5   |
-| cat08_02_demand_shock_robustness               | 4.7   |
-| cat08_03_automation_portfolio_dependencies     | 4.5   |
-| cat08_04_sustainability_redesign               | 4.3   |
-| cat08_05_disruption_resilience_recovery        | 5.5   |
-| cat08_06_digital_twin_experiments              | 3.5   |
-| cat08_07_contradictory_evidence_memo           | 5.5   |
 
 ### ibm-granitegranite-4.2-8b   => 23.3 points
 
