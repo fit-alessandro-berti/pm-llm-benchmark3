@@ -502,6 +502,7 @@ _CLOSED_SOURCE_COMMERCIAL_TIERS = (
     "qwen3.6-max",
     "qwen3.6-plus",
     "qwen3.8-max",
+    "qwen4-max",
 )
 
 _CLOSED_SOURCE_MODEL_ALIASES = (
@@ -593,6 +594,7 @@ _REASONING_PATTERNS = (
     r"muse-spark-1\.(?:1|2|3)(?:-|$)",
     r"muse-spark-open(?:-|$)",
     r"muse-wonder(?:-|$)",
+    r"muse-ember(?:-|$)",
     r"gemini-4(?:-|$)",
     r"sonnet-5\.5(?:-|$)",
     r"mercury-3(?:-|$)",
@@ -618,6 +620,7 @@ _HIDDEN_REASONING_PATTERNS = (
     r"(?:^|-)grok-(?:[4-9]|\d{2,})(?:[.-]|-|$)",
     r"muse-spark-1\.(?:1|2|3)(?:-|$)",
     r"muse-wonder(?:-|$)",
+    r"muse-ember(?:-|$)",
     r"gemini-4(?:-|$)",
     r"sonnet-5\.5(?:-|$)",
     r"mercury-3(?:-|$)",
