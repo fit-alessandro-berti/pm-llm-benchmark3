@@ -518,6 +518,8 @@ _CLOSED_SOURCE_MODEL_ALIASES = (
     "muse",
     "inkling",
     "ox-alpha",
+    "stepfun",
+    "inception",
 )
 
 _CLOSED_SOURCE_MODEL_MARKERS = (
