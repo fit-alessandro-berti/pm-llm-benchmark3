@@ -1,0 +1,992 @@
+## 1. Model scope and state variables
+
+### Purpose and boundary
+
+Build a **calendar-aware, stochastic discrete-event simulation** of the municipal building-permit process for comparing interventions D1–D10 under changing demand and capacity. The twin should answer policy questions—e.g., whether district-batched inspections reduce the p90 duration for D3/D5 without imposing unacceptable waiting on the first case in a batch—not merely replay historical traces.
+
+Included:
+
+- Cases from portal submission (`Submit application`) to `Issue permit`/`Reject application`, including appeal-driven re-entry where modeled.
+- Municipal activities, queues, skill-specific resource pools, calendars, parallel reviews, rework loops, and the final AND-join before `Decision drafting`.
+- Applicant and third-party delays as exogenous stochastic sojourn times, especially document resubmission, consultant/environmental inputs, and public-notice objections.
+- Cross-case interactions from shared architects, districts/neighborhoods, inspection batches, and common resource contention.
+- Periodic recalibration from newer event-log extracts and an open-case snapshot, so the twin remains a forecasting and policy-comparison tool rather than a one-off study model.
+
+Excluded or only represented through sensitivity parameters:
+
+- The substantive legal/technical correctness of decisions, except insofar as it manifests as rework, legal check, rejection, or appeal.
+- Post-permit construction or compliance outcomes, except as a qualitative risk/sensitivity for D2 and D8.
+- Emergency cases removed from the historical log. They should not be silently interpolated into the baseline; instead, test them through an urgent-arrival stress scenario.
+- Detailed inspector routing on a road network. District-level travel-time distributions and batching savings are sufficient at this decision level.
+
+### Entities
+
+1. **Permit case**: primary entity with case type, district, architect, application value, required-review flags, stage, rework history, timestamps, and latent risk/objector attributes.
+2. **Architect cluster**: one or more related applications submitted by the same `architect_id`, potentially in bursts and with correlated document quality.
+3. **Neighborhood/public-notice cluster**: related cases in the same district/area sharing a latent objection risk. Objections are not observed events; public-notice duration provides only an indirect proxy.
+4. **Inspection bundle**: a temporary grouping of ready cases in the same district for geographically batched scheduling under D3 or D10.
+5. **Resource pools**: clerks, planners, fire reviewers, environmental reviewers, schedulers, inspectors, legal officers, and effectively unlimited system tasks.
+6. **External actors/processes**: applicants, consultants, objectors, and council-calendar processes. These consume calendar time but not municipal FTE.
+
+### Case state variables
+
+Static or arrival-time attributes:
+
+- `case_type`: Simple renovation, New residential, Commercial, Complex variance.
+- `district`, `architect_id`, `application_value`.
+- Observed/latent requirements: `requires_fire`, `requires_environment`, `requires_public_notice`, `requires_legal`, `requires_inspection`.
+- Latent or partly observed modifiers: building area, district environmental sensitivity, prior violations, document completeness propensity, technical complexity/frailty, and objection propensity.
+
+Dynamic variables:
+
+- Current stage and eligible next activities.
+- Time case became ready for each activity.
+- Queue-entry time, service-start time, service-completion time, and activity attempts.
+- Counts of completeness, planning, inspection, legal, and appeal rework loops.
+- Applicant-response pending flag and elapsed response time.
+- Parallel-review completion flags for planning, fire, environmental, public notice, and inspection.
+- Cluster identifiers for architect siblings, objection cluster, and inspection bundle.
+- Age, SLA deadline, and aging-priority flag for D6.
+
+### System and resource state
+
+- Queue length and age distribution by activity and skill pool.
+- Available FTE by pool and date/time, reflecting weekly calendars, part-time work, council-meeting closures, holidays, and seasonal temporary staffing.
+- Busy, idle, blocked-by-calendar, and travel time for inspectors.
+- Number and age of cases forming inspection bundles by district.
+- Active public-notice cases and latent objection-cluster state.
+- Current seasonal/weekday arrival regime and council-meeting indicator.
+- Work-in-process, backlog above aging thresholds, and throughput by case type.
+
+### Queues and calendars
+
+Queues should be activity/skill-specific rather than one global queue. Baseline discipline is FIFO within the relevant skill pool, subject to eligibility—for example, two planners handle only Simple renovation. Calendar-aware event times must advance to the next working period rather than allowing nominal service to occur during non-working time.
+
+Important calendars include:
+
+- Clerks: Mon–Fri 08:00–16:00, with Monday portal-support dedication.
+- Planners: Mon–Fri 09:00–17:00, with a Simple-renovation sub-pool.
+- Fire reviewers: Tue–Thu only.
+- Environmental reviewers: nominal staffing discounted for 40% non-permit duties, treated as effective capacity and a sensitivity parameter rather than exact availability.
+- Inspectors: Tue–Fri field work, district-dependent travel, possible batching.
+- Legal: blocked or sharply reduced during council-meeting weeks except urgent cases.
+- Public notice and applicant response: primarily calendar-time processes, not FTE service.
+
+### Cross-case dependencies
+
+The model must not treat cases as independent:
+
+- **Architect bursts:** top architects generate clustered arrivals and sibling cases with correlated completeness/document-quality frailty.
+- **Shared-objection clusters:** cases in the same district/area can experience correlated public-notice extension.
+- **Inspection batching:** bundling reduces travel and inspector service/travel per case but delays early cases until the bundle is formed or a maximum waiting window expires.
+- **Resource contention:** Monday completeness spikes, Tue–Thu fire capacity, planner queues, and council-week legal blockages affect many cases simultaneously.
+- **Aging and priority interventions:** D6 changes who receives planner capacity, thereby transferring waiting between new and old cases.
+- **Appointment smoothing:** D7 changes arrival timing, not necessarily total demand, and therefore interacts with Monday clerk/planner queues.
+
+## 2. Parameter-estimation plan
+
+### PM4Py log and model handling
+
+Use PM4Py for log ingestion, variant/DFG exploration, and process-structure checks; keep parameter fitting and the discrete-event kernel separate.
+
+1. Load the excerpt or full extract into pandas, sort by `case:concept:name` and `time:timestamp`, and format it with `pm4py.format_dataframe` using `case:concept:name`, `concept:name`, and `time:timestamp`, preserving attributes such as `org:resource`, `case_type`, `district`, `architect_id`, `application_value`, and requirement flags.
+2. Use `pm4py.discovery.get_variants` to summarize activity sequences, but group by case attributes because the same sequence can have very different durations and requirements.
+3. Use `pm4py.discovery.get_dfg` for directly-follows structure and `pm4py.discovery.get_performance_dfg` for median/mean elapsed times between consecutive logged completions.
+4. Check the supplied process tree against observed variants. Treat the tree as a structural skeleton, not as a complete executable model: it lacks attribute conditions, probabilities, resource rules, appeal-loop details, and coded rework reasons.
+5. Derive trace-level summaries in pandas: first/last timestamps, loop counts, activity presence, branch completion times, and case duration.
+
+A key limitation is that performance-DFG edge duration is **sojourn between successive recorded event completions**, not pure service time. For parallel fire/environmental/public-notice branches, consecutive-log ordering can also create artificial edges. Therefore estimate branch duration from branch eligibility/completion and join waiting from the last prerequisite completion to `Decision drafting`.
+
+### Arrival process
+
+Estimate a non-homogeneous arrival model from `Submit application` timestamps:
+
+\[
+\lambda(t)=\lambda_0 \times \text{seasonal(month)} \times \text{weekday(day)} \times \text{case/type/district mix}
+\]
+
+- Seasonal factors: March–May and September–November approximately 1.7 times January–February.
+- Weekday factors: estimate from data, using the stated Monday/Wednesday ratio of 2.2 as a calibration check.
+- Case mix and district shares by season/weekday where sample sizes permit.
+- Architect marks from empirical `architect_id` frequencies, including the top-20 concentration.
+
+A plain Poisson process is insufficient because large architects submit related applications in bursts. Use a two-level process: architect submission events occur over time; each event generates a cluster of one or more sibling cases with the empirical cluster-size distribution. Sibling cases share architect and often district, and may share document-quality frailty.
+
+### Service, waiting, and applicant delays
+
+Many human activities have completion timestamps only. Consequently, waiting and service cannot be uniquely separated from the log alone.
+
+Estimation plan:
+
+1. Convert elapsed times to **working time** using activity-specific calendars—for example, fire-review elapsed time should exclude non-Tue–Thu periods, whereas applicant document response should generally remain calendar time.
+2. For each activity and relevant strata—case type, district, resource pool—fit empirical, lognormal, gamma, or mixture distributions to calendar-adjusted elapsed/sojourn times. Preserve heavy tails rather than fitting only means.
+3. Use known median/p90 service summaries, HR calendars, and any work-sampling or supervisor estimates as prior information for true service-time distributions.
+4. Calibrate service-time scale factors through simulation-based fitting: choose service distributions that jointly reproduce observed queue waiting medians, completion intervals, utilization, and case-duration quantiles. This acknowledges weak identifiability from completion-only timestamps.
+5. Model `Request missing documents`  `Receive missing documents` separately as applicant response. Its median five-day elapsed time is not municipal service and should not be subjected to clerk calendars.
+6. Model `Public-notice period` as a minimum statutory duration plus a latent objection extension. Do not fabricate objection timestamps. A mixture model can represent “no material objection” versus “objection-extended” durations, with cluster-level probabilities by district/case type.
+
+### Routing and branching probabilities
+
+Estimate conditional probabilities at each decision point from traces and attributes, rather than using unconditional variant shares alone:
+
+- Probability of missing-document request after completeness check, by case type, architect experience/volume, and application value.
+- Fire review from `requires_fire` plus a latent area-threshold model where area is unavailable.
+- Environmental review from `requires_environment` plus district sensitivity random effects.
+- Public notice by case type and district.
+- Legal check by case type, value, complexity, and prior rework.
+- Reject versus issue conditional on stage, reviews, rework, and legal/planning conflict indicators.
+- Appeal/rework after rejection or adverse decision, especially for Complex variance.
+
+Where attributes are missing, use probabilistic imputation or latent-class models and propagate that uncertainty into sensitivity analysis.
+
+### Rework
+
+Count repeated activities within each trace:
+
+- Repeated completeness cycles.
+- Planning-review repeats.
+- Scheduling/inspection repeats.
+- Legal repeats.
+- Appeal-related re-entry.
+
+Because rework reasons are unstructured and unreliable, model rework primarily as conditional loop probabilities and additional service/delay distributions, not as invented causal reasons. Allow loop probability to vary by case type, district, prior loops, and latent complexity.
+
+### Resources and calendars
+
+Take base calendars from HR/roster information and validate them against timestamp patterns. Convert staffing to effective capacity:
+
+- Environmental reviewers: nominal FTE multiplied by permit-available share, with uncertainty around the 40% non-permit allocation.
+- Fire reviewers: 2 FTE-equivalent only on Tue–Thu.
+- Legal: near-zero regular capacity in council-meeting weeks.
+- Inspectors: working days plus district-specific travel and no-show/readiness delays.
+- Planners: separate capacities for Simple renovation and general cases.
+
+Estimate actual utilization over time and compare simulated busy fractions, queue lengths, and Monday/Tue–Thu patterns with the historical log.
+
+### Dependencies
+
+Estimate:
+
+- Architect burst size and within-week co-submission frequency.
+- Correlation of missing-document propensity among sibling applications.
+- District/week public-notice duration correlation as evidence for latent objection clusters.
+- Potential inspection bundles: same-district cases becoming ready within candidate 3-, 5-, or 7-day windows.
+- Common complexity frailty causing slower planning, environmental, legal, and inspection outcomes for the same case.
+
+## 3. Assumptions
+
+### Arrivals
+
+- Baseline arrivals follow a seasonal, weekday-varying clustered process, not a stationary Poisson process.
+- Architect cluster size and marks are estimated empirically; sibling cases may share district, document quality, and submission timing.
+- D7 appointment slots shift some Monday submissions to later weekdays but do not initially change total monthly demand. Compliance and possible applicant abandonment are sensitivity assumptions because they are not observed in the log.
+
+### Service times
+
+- Municipal service occurs only during the responsible pool’s calendar.
+- Service distributions are positive and heavy-tailed, commonly lognormal/gamma/empirical by activity and case type.
+- A case-level complexity frailty creates dependence across activities: complex cases tend to be slower in several reviews.
+- Completion-only timestamps mean the service/waiting split is calibrated jointly with queues and utilization; it is not directly observed for every activity.
+- Fire and environmental reviews are modeled in parallel where required, and `Decision drafting` waits for all applicable prerequisites.
+
+### Routing
+
+- Required-review flags are partly observed and partly latent. Missing building-area and district-sensitivity data are represented probabilistically.
+- Missing-document, legal, rejection, and rework probabilities depend on case type and observable/latent risk attributes.
+- The process tree’s parallel `+` semantics are implemented explicitly; the string alone does not encode conditions or probabilities.
+- D2 applies only when Simple renovation, value below EUR 50,000, and no prior violations are all satisfied. False-negative risk is not in the baseline log and must be stress-tested.
+- D8 changes environmental-review selection using district/project attributes; its error rates are scenario assumptions, not estimated facts.
+
+### Resources/calendars
+
+- Baseline queues are FIFO within skill pools, except where an intervention explicitly changes discipline.
+- No preemption or overtime is assumed unless represented by a temporary-capacity scenario.
+- Environmental non-permit work is represented as reduced effective capacity with stochastic variation.
+- Council meetings suppress regular legal work; urgent cases removed from the log are handled only as a stress overlay.
+- System tasks have effectively unlimited capacity.
+
+### Rework
+
+- Rework can follow completeness, planning, inspection, and legal stages, plus appeal after an adverse outcome.
+- Loop probabilities may increase after previous loops or for Complex variance cases.
+- Rework reasons are not causally modeled because the historical text field is unreliable.
+- Interventions that reduce first-pass failures may also change downstream rework; these effects are parameterized separately and subjected to sensitivity analysis.
+
+### Applicant/third-party response
+
+- Document resubmission is a heavy-tailed calendar-time delay, separately estimated from municipal queues.
+- Public notice has a fixed minimum. Extensions arise from a latent objection state shared within district clusters.
+- D9 may reduce objection duration or improve preparation during notice, but it cannot remove the statutory minimum unless the legal rule itself changes.
+- D1 may move document checking before the municipal clock starts. The evaluation must therefore report pre-submission burden qualitatively even if measured permit duration improves.
+
+### Cross-case dependencies
+
+- Sibling cases from large architects arrive in clusters and share document-quality frailty.
+- Neighborhood objections are cluster-level latent events, not independent case-level extensions.
+- Inspection batching creates a trade-off between travel savings and waiting for bundle formation.
+- Shared queues and calendars create systemic peaks that independent-case simulation would miss.
+
+### Non-stationary demand
+
+- Seasonal multipliers repeat annually in the baseline forecast.
+- Weekday effects repeat weekly, with Monday concentration estimated from the log.
+- Council meetings and holidays follow an explicit forward calendar.
+- Demand growth is a scenario factor, not an assumed certainty.
+- Because demand is non-stationary, there is no single steady-state conclusion; results are reported by season and over multi-year horizons.
+
+### Missing data
+
+- Missing start timestamps: service/waiting identification is weak and must be represented through calibration uncertainty.
+- Missing objection events: modeled as latent mixture/cluster states using public-notice duration only as a proxy.
+- Missing area/sensitivity: handled through latent probabilities and multiple imputation/specification sensitivity.
+- Unstructured rework reasons: not treated as reliable causal labels.
+- Removed emergency cases: baseline is a regular-case twin; emergency load belongs in stress testing.
+- Flattened case log: architect, district, and inspection dependencies must be reconstructed from shared attributes rather than assumed absent.
+
+## 4. Experiment matrix
+
+Screen interventions one at a time against baseline using common random numbers, then test promising combinations factorially. Do not begin with an unmanageable full \(2^{10}\) factorial.
+
+| ID | Factors and levels | Main contrast | Expected trade-off / risk to test |
+|---|---|---|---|
+| B0 | Historical policies and staffing; stochastic seasonal demand | Calibration and forecast baseline | Reference for all paired comparisons |
+| B1 | B0 plus demand growth, e.g. +10% and +20% total arrivals | Sensitivity to future volume | Shows whether bottlenecks are capacity- or policy-driven |
+| D1 | Pre-submission checker; missing-document loop probability ×0.3, ×0.5, ×0.7; external precheck delay reported separately | Municipal-clock duration and completeness loops | Fewer loops, but applicant burden shifts before submission; possible gaming or abandonment risk |
+| D2 | Skip Site inspection for Simple renovation, value < EUR 50,000, no prior violations; sensitivity for violation-data false negatives | Simple-case median/p90 and inspector load | Frees inspector capacity; possible quality, legal, or later-rework risk not directly observed |
+| D3 | District-batched inspections; batch window 3 vs 7 days; maximum added wait cap | Inspector travel, inspection wait, district p90 | Less travel but first cases in a batch wait longer; D3/D5 fairness is central |
+| D4 | +1 inspector only in March–May and September–November | Peak-season inspection queue and complex-case tail | Seasonal capacity where needed, but cost and possible underuse off-peak |
+| D5 | Legal pre-check overlapped with reviews for Commercial/Complex; 25% vs 50% of legal work moved earlier | Legal waiting and downstream discovery of defects | May shorten end-stage legal delay but can duplicate work if a case later fails |
+| D6 | Reserve one planner slot daily for cases above age threshold, e.g. >60 or >90 days | Tail duration and aging backlog | Improves old cases while potentially increasing median waiting for fresh cases |
+| D7 | Architect appointment slots; shift 30% or 50% of Monday submissions to Tue–Thu | Monday completeness queue and weekly peaks | Smooths arrivals but may inconvenience applicants and advantage large architects |
+| D8 | Environmental triage by district/project risk; low-risk review probability reduced, with 2–5% false-negative sensitivity | Environmental queue and Commercial/Complex duration | Frees scarce reviewers; regulatory/quality risk if triage is wrong |
+| D9 | Objection early warning and preparation during public notice; objection extension probability/duration ×0.6–×0.8 | Public-notice p90 and overall tail | Cannot remove statutory minimum; effect depends on latent objection mechanism |
+| D10 | D1 + D2 + D3 + D4 at selected levels | Combined policy package | Interaction effects, especially D3/D4 inspection capacity and D1/D2 front-end load |
+| C1 | Promising package from screening, e.g. D10 + D9 | Test whether front-end and notice improvements compound | Risk of overfitting to one calibrated scenario; must survive stress tests |
+| C2 | Resource-focused package, e.g. D3 + D4 + D6 | Batching, peak staffing, and tail protection | May improve tail at cost of median or planner allocation |
+| S1 | Demand +20%, peaks amplified, top-architect bursts intensified | Robustness under growth/surge | Reveals queue instability at fire, planning, legal, and inspection |
+| S2 | Fire capacity 25% and one planner absence in peak months | Resource-loss robustness | Tests whether gains depend on fragile specialized pools |
+| S3 | Extended council/legal blockage plus objection-cluster surge | Legal and public-notice stress | Tests D5/D9 and Complex variance tails |
+| S4 | Applicant response worsens 30%; Monday concentration increases | External-delay and arrival-smoothing stress | Tests D1/D7 and prevents overcrediting internal reforms |
+
+Primary comparisons should use paired replications and report effects by case type and district, not only overall averages.
+
+## 5. Warm-up, replications, and uncertainty treatment
+
+### Warm-up and run length
+
+Do not start from an empty system in January and treat early queues as representative.
+
+- Preferred initialization: import an empirical open-case snapshot at the forecast origin, preserving case type, district, current stage, age, and pending applicant/public-notice status where reconstructable.
+- Add approximately 90 days of burn-in to stabilize queues, then discard burn-in outputs.
+- Run sensitivity checks with 0-, 90-, 180-, and 365-day warm-ups and inspect WIP/queue-length trajectories. A 12-month warm-up may be needed when seasonal and council cycles interact.
+- Measurement horizon: at least 24 months, preferably 36 months, covering repeated peak seasons. Report annual and peak-season results separately.
+
+### Replications and random numbers
+
+- Run a pilot of roughly 20–30 replications per design to estimate variance.
+- Increase replications sequentially until target precision is reached, such as half-widths of about ±1–2 days for overall median duration, ±3–5 days for case-type p90, ±1–2 percentage points for SLA compliance, and ±2 percentage points for utilization.
+- Use **common random numbers** across interventions for paired comparisons. Maintain separate random streams for arrivals, routing, municipal service, applicant response, objection clusters, and travel/no-shows so an intervention does not unnecessarily desynchronize unrelated draws.
+- Record seed streams, software versions, parameter sets, and calendar versions for reproducibility.
+
+### Uncertainty intervals
+
+- For mean/median performance, report replication-based 95% confidence intervals.
+- For p90/p95 durations and SLA rates, report percentile or bootstrap intervals across replications. Each replication contains many cases, but systemic queue effects still create between-replication variance.
+- For intervention effects, report paired differences under common random numbers rather than comparing only independent confidence intervals.
+- Distinguish sampling uncertainty from parameter uncertainty: for finalists, run an outer loop over bootstrap/posterior parameter draws and an inner loop over simulation replications. Report prediction intervals across plausible parameter worlds.
+
+### Sensitivity analysis
+
+Prioritize parameters with weak identification or policy leverage:
+
+- Missing-document probability and applicant response scale/tail.
+- Objection probability, cluster correlation, and extension duration.
+- Service/waiting split for planning, fire, environmental, inspection, and legal.
+- Effective FTE for fire and environmental reviewers.
+- Architect burst size and Monday concentration.
+- D1 effectiveness, D2 false-negative rate, D8 triage error, and D9 effectiveness.
+
+Use one-at-a-time tornado plots for screening, Latin-hypercube sampling for interacting uncertainty, and variance-based sensitivity only for shortlisted policies where computation permits.
+
+### Heavy tails
+
+- Do not winsorize or trim primary results. Public-notice extensions, environmental consultant delays, and Complex variance appeals generate genuine long tails.
+- Use empirical/lognormal/mixture distributions and report median, p75, p90, and p95.
+- Check whether fitted tails reproduce the observed variant p90 values, especially Complex variance at about 260 days at p90.
+- Run tail-sensitivity scenarios in which applicant/public-notice upper quantiles increase, because historical maxima may understate future extremes.
+
+## 6. Validation strategy
+
+### Face validation
+
+Walk through representative Simple, New residential, Commercial, and Complex cases with clerks, planners, fire/environmental reviewers, inspectors, schedulers, and legal staff. Verify:
+
+- Parallel-review joins.
+- Who may work on which case types.
+- Realistic batching and travel behavior.
+- Whether D1, D2, D7, and D8 descriptions match operational and legal feasibility.
+- Whether Monday, Tue–Thu fire, and council-week behaviors are represented correctly.
+
+### Event-log replay validation
+
+First replay the **actual historical arrivals and case attributes** through the simulation while keeping stochastic service/routing. This isolates service, queue, and calendar errors from arrival-model errors. Compare:
+
+- Variant shares.
+- Activity-presence and loop-count distributions.
+- Case-duration quantiles by variant and case type.
+- Activity completion patterns by weekday and month.
+- Work-in-process and backlog trajectories.
+
+Alignment or process-tree replay can identify where simulated traces deviate structurally from the nominal tree.
+
+### Distributional validation
+
+Compare simulated and historical distributions by case type, district, architect group, and variant:
+
+- Median, p75, p90, and p95 duration.
+- Public-notice duration mixture.
+- Applicant-response duration.
+- Branch durations and join waiting.
+- Counts of completeness, planning, inspection, and legal loops.
+
+Use quantile plots and distance measures such as Wasserstein distance or quantile errors. Avoid judging by means alone. Tolerances should reflect heavy tails and completion-only timestamps; for example, variant median errors within roughly 10–15% and p90 errors within roughly 20% may be acceptable for decision screening, but the municipality should set tolerances before seeing intervention rankings.
+
+### Resource-utilization validation
+
+Compare by pool and month:
+
+- Busy fraction and effective FTE use.
+- Queue length and waiting-time profiles.
+- Monday completeness backlog.
+- Tue–Thu fire-review utilization.
+- Council-week legal slowdown.
+- Inspector travel share and district workload.
+
+A model can match case durations while using implausible staffing; utilization validation helps detect that compensation error.
+
+### Bottleneck validation
+
+Check whether the simulated bottleneck ranking matches operational evidence and the historical waits:
+
+- Planning median waiting around six days.
+- Environmental waiting around eight days.
+- Inspection waiting around eight days.
+- Legal waiting around seven days.
+- Monday and peak-season amplification.
+
+Also verify bottleneck migration under interventions—for example, D2 may move the constraint from inspection to planning.
+
+### Out-of-sample validation
+
+- Temporal split: calibrate on the first 12 months and validate on the final six months without retuning.
+- Seasonal holdout: specifically test March–May and September–November performance.
+- District/architect-group checks: ensure large-architect and D3/D5 behavior is not averaged away.
+- Stress backtests: compare peak weeks and council-blocked periods with historical outcomes.
+
+Validation failure should lead to recalibration or narrower claims, not selective fitting to favorable metrics.
+
+## 7. Decision criteria
+
+Select interventions through pre-agreed scorecards and robustness ranges, not by a single simulated mean. No intervention should be declared exactly optimal from an unvalidated or uncertain simulation.
+
+| Criterion | Metrics | Illustrative decision range / guardrail |
+|---|---|---|
+| Overall speed | Median and p90 duration overall and by case type | Prefer at least about 5% median improvement or 7% p90 improvement against baseline in paired comparisons; no key case type should worsen materially |
+| SLA compliance | Share within municipality-set SLA by case type, e.g. stricter targets for Simple renovation and longer targets for Complex variance | Prefer 3 percentage-point SLA gain with confidence interval excluding zero for the primary claim |
+| Tail and aging | p95 duration, cases >90/>180 days, oldest-case age | p95 and aging backlog should not worsen; D6 should reduce aged backlog without unacceptable median loss |
+| Fairness | District p90 gap, D3/D5 versus others, small versus top-20 architects | Flag if a district or architect group worsens by more than about 5% while averages improve |
+| Resource load | Utilization by pool in average and peak months, queue lengths | Sustained utilization above roughly 85–90% in a constrained pool signals fragility; peak queues should remain bounded |
+| Rework and quality proxies | Missing-document loops, planning/inspection/legal loops, appeals, rejections | Speed gains must not be bought by a material increase in loops or appeals |
+| Throughput/backlog | Completions per month, WIP, backlog trend | Little’s-law consistency: faster cases should eventually reduce WIP or increase sustainable throughput |
+| Robustness | Results under S1–S4 and parameter-uncertainty draws | Improvement should retain its sign in most plausible parameter worlds and not collapse under peak-demand or staffing-loss stress |
+| Cost and burden | FTE-months, implementation complexity, applicant pre-submission time, legal/regulatory risk | Prefer reversible or seasonal measures when simulated gains are similar; explicitly report burden shifted to applicants |
+
+Recommended decision rule:
+
+1. Screen out interventions that violate fairness, quality/rework, legal, or robustness guardrails.
+2. Rank remaining options on the Pareto frontier of median duration, p90/SLA, and peak resource load.
+3. Prefer interventions whose paired improvement is practically meaningful and stable across parameter draws and stress scenarios.
+4. For close calls, choose the simpler, reversible, or lower-burden option and pilot it with prospective monitoring.
+5. Reassess after implementation using actual timestamps, including any newly captured start times and objection events if data collection improves.
+
+## 8. Python skeleton
+
+The skeleton separates PM4Py-based log/model handling from the simulation engine. It computes variants, DFG, performance DFG, arrival averages, and proxy elapsed/waiting columns, then defines placeholder arrival, routing, calendar, and experiment components.
+
+```python
+from __future__ import annotations
+
+import io
+import math
+from dataclasses import dataclass, field, replace
+from datetime import datetime, time, timedelta
+from collections import Counter, defaultdict
+
+import numpy as np
+import pandas as pd
+import pm4py
+
+
+# ---------------------------------------------------------------------------
+# 1. Illustrative log excerpt and simplified process tree
+# ---------------------------------------------------------------------------
+
+CSV_EXCERPT = """case:concept:name,concept:name,time:timestamp,org:resource,case_type,district,architect_id,application_value,requires_fire,requires_environment,requires_public_notice
+P001,Submit application,2026-01-02 09:12:00,portal,New residential,D3,A17,480000,yes,no,yes
+P001,Completeness check,2026-01-03 10:45:00,clerk_2,New residential,D3,A17,480000,yes,no,yes
+P001,Request missing documents,2026-01-03 11:10:00,clerk_2,New residential,D3,A17,480000,yes,no,yes
+P001,Receive missing documents,2026-01-08 16:25:00,portal,New residential,D3,A17,480000,yes,no,yes
+P001,Completeness check,2026-01-09 09:20:00,clerk_4,New residential,D3,A17,480000,yes,no,yes
+P001,Planning review,2026-01-14 14:00:00,planner_3,New residential,D3,A17,480000,yes,no,yes
+P001,Fire-safety review,2026-01-17 10:10:00,fire_1,New residential,D3,A17,480000,yes,no,yes
+P001,Public-notice period,2026-01-18 08:00:00,system,New residential,D3,A17,480000,yes,no,yes
+P001,Inspection scheduling,2026-02-02 09:30:00,scheduler_1,New residential,D3,A17,480000,yes,no,yes
+P001,Site inspection,2026-02-07 13:00:00,inspector_2,New residential,D3,A17,480000,yes,no,yes
+P001,Decision drafting,2026-02-11 15:30:00,planner_3,New residential,D3,A17,480000,yes,no,yes
+P001,Legal check,2026-02-14 11:40:00,legal_1,New residential,D3,A17,480000,yes,no,yes
+P001,Issue permit,2026-02-15 10:00:00,system,New residential,D3,A17,480000,yes,no,yes
+P002,Submit application,2026-01-03 18:21:00,portal,Simple renovation,D1,A02,32000,no,no,no
+P002,Completeness check,2026-01-04 09:05:00,clerk_1,Simple renovation,D1,A02,32000,no,no,no
+P002,Planning review,2026-01-05 13:15:00,planner_1,Simple renovation,D1,A02,32000,no,no,no
+P002,Inspection scheduling,2026-01-06 09:40:00,scheduler_1,Simple renovation,D1,A02,32000,no,no,no
+P002,Site inspection,2026-01-10 09:00:00,inspector_1,Simple renovation,D1,A02,32000,no,no,no
+P002,Decision drafting,2026-01-11 10:30:00,planner_1,Simple renovation,D1,A02,32000,no,no,no
+P002,Issue permit,2026-01-12 08:30:00,system,Simple renovation,D1,A02,32000,no,no,no
+"""
+
+TREE_STRING = """->(
+  'Submit application',
+  *(
+    ->(
+      'Completeness check',
+      X(
+        tau,
+        ->('Request missing documents','Receive missing documents')
+      )
+    ),
+    'Completeness rework'
+  ),
+  +(
+    'Planning review',
+    X(tau,'Fire-safety review'),
+    X(tau,'Environmental review')
+  ),
+  X(tau,'Public-notice period'),
+  *(
+    ->('Inspection scheduling','Site inspection'),
+    'Inspection rework'
+  ),
+  'Decision drafting',
+  X(tau,'Legal check'),
+  X('Issue permit','Reject application')
+)"""
+
+
+# ---------------------------------------------------------------------------
+# 2. PM4Py handling: formatting, variants, DFG, performance, arrival summary
+# ---------------------------------------------------------------------------
+
+def load_log_dataframe() -> pd.DataFrame:
+    """Load the excerpt with pandas; PM4Py formatting is done separately."""
+    df = pd.read_csv(io.StringIO(CSV_EXCERPT), parse_dates=["time:timestamp"])
+    df = df.sort_values(["case:concept:name", "time:timestamp"]).reset_index(drop=True)
+    return df
+
+
+def build_event_log(df: pd.DataFrame):
+    """Format a DataFrame as a PM4Py event log."""
+    return pm4py.format_dataframe(
+        df,
+        case_id="case:concept:name",
+        activity_key="concept:name",
+        timestamp_key="time:timestamp",
+        additional_attributes=[
+            "org:resource",
+            "case_type",
+            "district",
+            "architect_id",
+            "application_value",
+            "requires_fire",
+            "requires_environment",
+            "requires_public_notice",
+        ],
+    )
+
+
+def add_proxy_times(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Add elapsed-time proxies.
+
+    Important limitation: most human activities have completion timestamps only.
+    Therefore elapsed_since_prev_completion is a sojourn proxy combining queueing,
+    calendar closure, predecessor completion effects, and applicant/system delay.
+    It is NOT a directly observed service time.
+    """
+    out = df.copy().sort_values(["case:concept:name", "time:timestamp"])
+    grouped = out.groupby("case:concept:name", sort=False)["time:timestamp"]
+    out["prev_timestamp"] = grouped.shift(1)
+    out["prev_activity"] = out.groupby("case:concept:name", sort=False)["concept:name"].shift(1)
+    out["elapsed_calendar_days"] = (
+        out["time:timestamp"] - out["prev_timestamp"]
+    ).dt.total_seconds() / 86400.0
+
+    def business_days(row):
+        if pd.isna(row["prev_timestamp"]):
+            return np.nan
+        return np.busday_count(
+            row["prev_timestamp"].date(), row["time:timestamp"].date()
+        )
+
+    out["elapsed_business_days_proxy"] = out.apply(business_days, axis=1)
+
+    # Request -> Receive is primarily applicant response, not municipal service.
+    out["is_applicant_delay"] = out["concept:name"].eq("Receive missing documents")
+    return out
+
+
+def explore_log(log) -> dict:
+    """PM4Py exploration utilities, kept separate from the simulation kernel."""
+    log_df = pm4py.convert_to_dataframe(log)
+    log_df = add_proxy_times(log_df)
+
+    variants = pm4py.discovery.get_variants(log)
+    if isinstance(variants, Counter):
+        variant_rows = [
+            {"variant": " > ".join(map(str, k)), "count": v}
+            for k, v in variants.most_common(20)
+        ]
+    else:
+        variant_rows = [{"variant": str(k), "count": v} for k, v in list(variants.items())[:20]
+
+    dfg_result = pm4py.discovery.get_dfg(log)
+    dfg, start_activities, end_activities = dfg_result
+
+    # API return shape can vary by PM4Py version; normalize defensively.
+    perf_result = pm4py.discovery.get_performance_dfg(log)
+    performance_dfg = perf_result[0] if isinstance(perf_result, tuple) else perf_result
+
+    first_seen = log_df.groupby("case:concept:name")["time:timestamp"].min()
+    span_days = max((first_seen.max() - first_seen.min()).days, 1)
+    arrival_avg_per_day = len(first_seen) / span_days
+
+    submissions = log_df[log_df["concept:name"] == "Submit application"].copy()
+    submissions["weekday"] = submissions["time:timestamp"].dt.day_name()
+    weekday_counts = submissions.groupby("weekday")["case:concept:name"].nunique()
+
+    monthly = (
+        submissions.groupby(submissions["time:timestamp"].dt.to_period("M"))
+        .size()
+        .rename("submissions")
+    )
+
+    return {
+        "log_df": log_df,
+        "variants_top20": pd.DataFrame(variant_rows),
+        "dfg": dfg,
+        "start_activities": start_activities,
+        "end_activities": end_activities,
+        "performance_dfg": performance_dfg,
+        "arrival_avg_cases_per_day_in_excerpt_or_log": arrival_avg_per_day,
+        "arrivals_by_weekday": weekday_counts,
+        "arrivals_by_month": monthly,
+    }
+
+
+def parse_simplified_tree(tree_string: str):
+    """
+    Try PM4Py's process-tree parser.
+
+    Limitations of the supplied shorthand:
+    - PM4Py's native syntax/operators may require translation from ->, *, +, X.
+    - The string contains no attribute guards, probabilities, calendars, or resources.
+    - Appeal re-entry and rework reasons are not explicit.
+    - Duplicated activity labels inside loops create alignment ambiguity.
+    Therefore the executable routing and AND-join logic is implemented in
+    RoutingPolicy below; the tree is retained for structural/face validation.
+    """
+    try:
+        return pm4py.parse_process_tree(tree_string)
+    except Exception as exc:  # Simplified notation may not parse verbatim.
+        print(f"Process-tree string retained as documentation only: {exc}")
+        return tree_string
+
+
+# ---------------------------------------------------------------------------
+# 3. Simulation-side structures: calendars, cases, resources
+# ---------------------------------------------------------------------------
+
+@dataclass
+class WeeklyCalendar:
+    """Simple repeating weekly calendar; holidays/council weeks are overlays."""
+    workdays: set[int]                 # Monday=0, ..., Sunday=6
+    start_hour: int = 9
+    end_hour: int = 17
+    blocked_dates: set = field(default_factory=set)
+
+    def next_available(self, dt: datetime) -> datetime:
+        cur = dt
+        for _ in range(60):
+            if cur.date() in self.blocked_dates or cur.weekday() not in self.workdays:
+                cur = datetime.combine(cur.date() + timedelta(days=1), time(self.start_hour))
+                continue
+            if cur.time() < time(self.start_hour):
+                return datetime.combine(cur.date(), time(self.start_hour))
+            if cur.time() < time(self.end_hour):
+                return cur
+            cur = datetime.combine(cur.date() + timedelta(days=1), time(self.start_hour))
+        return cur
+
+
+@dataclass
+class ResourcePool:
+    name: str
+    fte: float
+    calendar: WeeklyCalendar
+    eligible_case_types: set[str] | None = None
+
+
+@dataclass
+class CaseState:
+    case_id: str
+    case_type: str
+    district: str
+    architect_id: str
+    application_value: float
+    architect_cluster_id: str
+    objection_cluster_id: str | None = None
+    requires_fire: bool = False
+    requires_environment: bool = False
+    requires_public_notice: bool = False
+    requires_legal: bool = False
+    requires_inspection: bool = True
+    prior_violations: bool = False
+    missing_document_probability: float = 0.25
+    ready_time: datetime | None = None
+    stage: str = "Submitted"
+    loop_counts: Counter = field(default_factory=Counter)
+    completed_reviews: set[str] = field(default_factory=set)
+
+
+def default_resource_pools(config: "ExperimentConfig") -> dict[str, ResourcePool]:
+    peak = config.peak_month_current
+    inspectors = 4.0 + (1.0 if config.temporary_inspector_peak and peak else 0.0)
+    return {
+        "clerk": ResourcePool(
+            "clerk", 5.0, WeeklyCalendar({0, 1, 2, 3, 4}, 8, 16)
+        ),
+        "planner": ResourcePool(
+            "planner", 8.0, WeeklyCalendar({0, 1, 2, 3, 4}, 9, 17)
+        ),
+        "fire": ResourcePool(
+            "fire",
+            2.0 * config.fire_fte_multiplier,
+            WeeklyCalendar({1, 2, 3}, 9, 17),  # Tue-Thu
+        ),
+        "environment": ResourcePool(
+            "environment",
+            3.0 * 0.60 * config.environment_fte_multiplier,  # 40% non-permit time
+            WeeklyCalendar({0, 1, 2, 3, 4}, 9, 17),
+        ),
+        "inspector": ResourcePool(
+            "inspector", inspectors, WeeklyCalendar({1, 2, 3, 4}, 9, 17)
+        ),
+        "legal": ResourcePool(
+            "legal", 2.0, WeeklyCalendar({0, 1, 2, 3, 4}, 9, 17)
+        ),
+        "system": ResourcePool(
+            "system", math.inf, WeeklyCalendar(set(range(7)), 0, 24)
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. Experiment configuration
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ExperimentConfig:
+    name: str
+    demand_multiplier: float = 1.0
+    objection_multiplier: float = 1.0
+    fire_fte_multiplier: float = 1.0
+    environment_fte_multiplier: float = 1.0
+    peak_month_current: bool = False
+
+    # D1
+    prechecker: bool = False
+    prechecker_loop_multiplier: float = 0.5
+
+    # D2
+    skip_low_risk_inspection: bool = False
+
+    # D3
+    inspection_batch_window_days: int = 0  # 0 means no batching
+
+    # D4
+    temporary_inspector_peak: bool = False
+
+    # D5
+    legal_precheck_overlap: float = 0.0
+
+    # D6
+    planner_aging_reserve: bool = False
+    aging_threshold_days: int = 60
+
+    # D7
+    appointment_slots: bool = False
+    monday_shift_share: float = 0.4
+
+    # D8
+    env_triage: bool = False
+
+    # D9
+    objection_early_warning: bool = False
+
+
+def experiment_configs() -> list[ExperimentConfig]:
+    base = ExperimentConfig("B0_baseline")
+    return [
+        base,
+        ExperimentConfig("B1_demand_plus20", demand_multiplier=1.20),
+        replace(base, name="D1_prechecker", prechecker=True),
+        replace(base, name="D2_skip_low_risk_inspection", skip_low_risk_inspection=True),
+        replace(base, name="D3_batched_inspection_7d", inspection_batch_window_days=7),
+        replace(base, name="D4_peak_inspector", temporary_inspector_peak=True),
+        replace(base, name="D5_legal_precheck", legal_precheck_overlap=0.5),
+        replace(base, name="D6_planner_aging_reserve", planner_aging_reserve=True),
+        replace(base, name="D7_appointment_slots", appointment_slots=True),
+        replace(base, name="D8_environment_triage", env_triage=True),
+        replace(base, name="D9_objection_early_warning", objection_early_warning=True),
+        replace(
+            base,
+            name="D10_D1_D2_D3_D4",
+            prechecker=True,
+            skip_low_risk_inspection=True,
+            inspection_batch_window_days=7,
+            temporary_inspector_peak=True,
+        ),
+        replace(
+            base,
+            name="S3_legal_objection_stress",
+            objection_multiplier=1.5,
+            fire_fte_multiplier=0.75,
+        ),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 5. Arrival generation and routing placeholders
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ArrivalGenerator:
+    """
+    Non-stationary clustered arrival generator.
+
+    In calibration, replace placeholder weekday factors, case mix, architect
+    weights, and cluster-size probabilities with estimates from the full log.
+    """
+    base_cases_per_janfeb_weekday: float = 55.0  # Placeholder; calibrate from log.
+    case_types: tuple[str, ...] = (
+        "Simple renovation",
+        "New residential",
+        "Commercial",
+        "Complex variance",
+    )
+    case_mix: tuple[float, ...] = (0.45, 0.28, 0.17, 0.10)
+    seasonal_factor: dict[int, float] = field(default_factory=lambda: {
+        1: 1.0, 2: 1.0, 3: 1.7, 4: 1.7, 5: 1.7, 6: 1.2,
+        7: 1.1, 8: 1.2, 9: 1.7, 10: 1.7, 11: 1.7, 12: 1.3,
+    })
+    weekday_factor: dict[int, float] = field(default_factory=lambda: {
+        0: 2.2, 1: 1.4, 2: 1.0, 3: 1.2, 4: 1.3, 5: 0.10, 6: 0.05
+    })
+
+    def generate_for_day(
+        self,
+        day: datetime,
+        rng: np.random.Generator,
+        config: ExperimentConfig,
+        architect_weights: np.ndarray,
+        architect_ids: list[str],
+    ) -> list[CaseState]:
+        expected = (
+            self.base_cases_per_janfeb_weekday
+            * self.seasonal_factor[day.month]
+            * self.weekday_factor[day.weekday()]
+            * config.demand_multiplier
+        )
+        n_cases = rng.poisson(expected)
+        cases: list[CaseState] = []
+
+        for i in range(n_cases):
+            architect_id = str(rng.choice(architect_ids, p=architect_weights))
+            case_type = str(rng.choice(self.case_types, p=np.array(self.case_mix)))
+            district = str(rng.choice(["D1", "D2", "D3", "D4", "D5", "D6"]))
+            submit_time = day
+
+            # D7: shift a share of Monday submissions to Tue-Thu.
+            if (
+                config.appointment_slots
+                and day.weekday() == 0
+                and rng.random() < config.monday_shift_share
+            ):
+                submit_time = day + timedelta(days=int(rng.integers(1, 4)))
+
+            case = CaseState(
+                case_id=f"SIM-{day:%Y%m%d}-{i:05d}",
+                case_type=case_type,
+                district=district,
+                architect_id=architect_id,
+                application_value=float(rng.lognormal(mean=11.0, sigma=0.9)),
+                architect_cluster_id=f"{architect_id}-{day:%Y%m%d}",
+                objection_cluster_id=f"{district}-{day.isocalendar().year}-W{day.isocalendar().week}",
+                ready_time=submit_time,
+            )
+            cases.append(case)
+
+            # Simplified burst mechanism: large architects may add a sibling case.
+            if rng.random() < 0.12:
+                sibling = replace(
+                    case,
+                    case_id=f"{case.case_id}-SIB",
+                    case_type=str(rng.choice(self.case_types, p=np.array(self.case_mix))),
+                )
+                cases.append(sibling)
+
+        return cases
+
+
+class RoutingPolicy:
+    """Attribute-conditional routing, review requirements, and intervention effects."""
+
+    # Placeholder probabilities to be estimated from the full event log.
+    base_missing_probability = {
+        "Simple renovation": 0.30,
+        "New residential": 0.35,
+        "Commercial": 0.40,
+        "Complex variance": 0.50,
+    }
+    district_env_sensitivity = {
+        "D1": 0.05, "D2": 0.15, "D3": 0.30,
+        "D4": 0.20, "D5": 0.35, "D6": 0.10,
+    }
+
+    def apply(self, case: CaseState, rng: np.random.Generator, config: ExperimentConfig) -> CaseState:
+        # Observed/latent requirements; replace with fitted models in calibration.
+        case.requires_fire = rng.random() < {
+            "Simple renovation": 0.03,
+            "New residential": 0.55,
+            "Commercial": 0.65,
+            "Complex variance": 0.60,
+        }[case.case_type]
+
+        env_p = self.district_env_sensitivity.get(case.district, 0.15)
+        if config.env_triage and case.case_type == "Simple renovation":
+            env_p *= 0.4  # Scenario assumption; test false-negative rates separately.
+        case.requires_environment = rng.random() < env_p
+
+        case.requires_public_notice = case.case_type == "Complex variance" or (
+            case.case_type == "New residential" and rng.random() < 0.45
+        )
+        case.requires_legal = case.case_type in {"Commercial", "Complex variance"} or (
+            rng.random() < 0.10
+        )
+
+        # D2: low-risk Simple renovation may skip Site inspection.
+        if (
+            config.skip_low_risk_inspection
+            and case.case_type == "Simple renovation"
+            and case.application_value < 50_000
+            and not case.prior_violations
+        ):
+            case.requires_inspection = False
+
+        p_missing = self.base_missing_probability[case.case_type]
+        if config.prechecker:
+            p_missing *= config.prechecker_loop_multiplier
+        case.missing_document_probability = float(np.clip(p_missing, 0.01, 0.95))
+        return case
+
+
+# ---------------------------------------------------------------------------
+# 6. Simulation engine and experiment execution placeholders
+# ---------------------------------------------------------------------------
+
+def simulate_one(config: ExperimentConfig, seed: int) -> dict:
+    """
+    Placeholder for the calendar-aware discrete-event kernel.
+
+    Implementation steps:
+    1. Initialize RNG streams separately for arrivals, routing, service,
+       applicant delay, objection clusters, and inspector travel/no-shows.
+    2. Initialize WIP from an empirical open-case snapshot; run warm-up.
+    3. Push arrival, activity-ready, service-start, service-end, applicant-return,
+       public-notice-end, inspection-bundle, and council-calendar events to a heap.
+    4. When an event fires, advance to the resource pool's next calendar-available
+       time, seize capacity, draw working-time service, and schedule completion.
+    5. Enforce the parallel-review AND-join before Decision drafting.
+    6. Apply D1-D9 rules through RoutingPolicy, queues, batching, and calendars.
+    7. Record stage durations, queues, utilization, loops, WIP, and outcomes.
+    """
+    _ = (config, seed)  # Kernel intentionally not implemented in this skeleton.
+    return {
+        "experiment": config.name,
+        "seed": seed,
+        "median_duration_days": np.nan,
+        "p90_duration_days": np.nan,
+        "sla_compliance": np.nan,
+        "completeness_loops_per_case": np.nan,
+        "rework_loops_per_case": np.nan,
+        "peak_backlog": np.nan,
+    }
+
+
+def run_experiments(
+    configs: list[ExperimentConfig],
+    replications: int = 30,
+    base_seed: int = 20260101,
+) -> pd.DataFrame:
+    """
+    Run replications with common random numbers:
+    the same seed sequence is reused for every config within a replication.
+    """
+    rows = []
+    for config in configs:
+        pools = default_resource_pools(config)
+        _ = pools  # Used by the DES kernel once implemented.
+        for rep in range(replications):
+            seed = base_seed + rep
+            rows.append(simulate_one(config, seed))
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------------------
+# 7. Main: PM4Py exploration first; simulation execution after kernel fitting
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    raw_df = load_log_dataframe()
+    event_log = build_event_log(raw_df)
+    summary = explore_log(event_log)
+    tree = parse_simplified_tree(TREE_STRING)
+
+    print("Cases in excerpt/log:", raw_df["case:concept:name"].nunique())
+    print("Average arrivals per day:", summary["arrival_avg_cases_per_day_in_excerpt_or_log"])
+    print("\nTop variants:")
+    print(summary["variants_top20"].to_string(index=False))
+    print("\nArrivals by weekday:")
+    print(summary["arrivals_by_weekday"])
+    print("\nDFG edges:", len(summary["dfg"]))
+    print("Performance DFG entries:", len(summary["performance_dfg"]))
+    print("Parsed tree / retained tree string:", type(tree).__name__)
+
+    configs = experiment_configs()
+    print("\nConfigured experiments:")
+    for cfg in configs:
+        print("-", cfg.name)
+
+    # After fitting distributions and implementing simulate_one(), run:
+    # results = run_experiments(configs, replications=30)
+    # print(results.groupby("experiment").median(numeric_only=True))
+```
