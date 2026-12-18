@@ -47,10 +47,10 @@
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.298 **
-- Linear fit: y = -0.175x + 8.1
-- P-value: 0.0018
-- N samples: 107
+- Correlation: -0.300 **
+- Linear fit: y = -0.176x + 8.1
+- P-value: 0.0015
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.203 
@@ -59,10 +59,10 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: 0.162 
-- Linear fit: y = 1.269x + 1.5
-- P-value: 0.0949
-- N samples: 107
+- Correlation: 0.152 
+- Linear fit: y = 1.175x + 1.5
+- P-value: 0.1151
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.129 
@@ -71,20 +71,20 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: -0.049 
-- Linear fit: y = -0.515x + 2.5
-- P-value: 0.6189
-- N samples: 107
+- Correlation: -0.052 
+- Linear fit: y = -0.547x + 2.5
+- P-value: 0.5940
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: category2_factual_errors
 ------------------------------------------------------------
 
 **Is Open Source:**
-- Correlation: -0.095 
-- Linear fit: y = -1.098x + 7.0
-- P-value: 0.3282
-- N samples: 107
+- Correlation: -0.107 
+- Linear fit: y = -1.220x + 7.0
+- P-value: 0.2685
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.059 
@@ -99,26 +99,26 @@
 - N samples: 57
 
 **Benchmark Score:**
-- Correlation: -0.038 
-- Linear fit: y = -0.033x + 7.7
-- P-value: 0.6991
-- N samples: 107
+- Correlation: -0.045 
+- Linear fit: y = -0.039x + 7.8
+- P-value: 0.6444
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: 0.034 
-- Linear fit: y = 0.527x + 6.1
-- P-value: 0.7296
-- N samples: 107
+- Correlation: 0.029 
+- Linear fit: y = 0.448x + 6.1
+- P-value: 0.7674
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: category3_logical_errors
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.235 *
-- Linear fit: y = -0.298x + 28.4
-- P-value: 0.0148
-- N samples: 107
+- Correlation: -0.240 *
+- Linear fit: y = -0.304x + 28.5
+- P-value: 0.0120
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.211 
@@ -127,16 +127,16 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: -0.192 *
-- Linear fit: y = -3.252x + 19.4
-- P-value: 0.0474
-- N samples: 107
+- Correlation: -0.198 *
+- Linear fit: y = -3.322x + 19.4
+- P-value: 0.0388
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: -0.108 
-- Linear fit: y = -2.484x + 20.1
-- P-value: 0.2664
-- N samples: 107
+- Correlation: -0.111 
+- Linear fit: y = -2.552x + 20.1
+- P-value: 0.2493
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.011 
@@ -149,10 +149,10 @@
 ------------------------------------------------------------
 
 **Is Open Source:**
-- Correlation: -0.159 
-- Linear fit: y = -1.002x + 2.4
-- P-value: 0.1009
-- N samples: 107
+- Correlation: -0.138 
+- Linear fit: y = -0.873x + 2.4
+- P-value: 0.1522
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: 0.109 
@@ -161,10 +161,10 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: 0.077 
-- Linear fit: y = 0.655x + 1.4
-- P-value: 0.4308
-- N samples: 107
+- Correlation: 0.082 
+- Linear fit: y = 0.708x + 1.4
+- P-value: 0.3975
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: 0.063 
@@ -173,10 +173,10 @@
 - N samples: 57
 
 **Benchmark Score:**
-- Correlation: 0.009 
-- Linear fit: y = 0.004x + 1.8
-- P-value: 0.9305
-- N samples: 107
+- Correlation: 0.023 
+- Linear fit: y = 0.011x + 1.6
+- P-value: 0.8117
+- N samples: 109
 
 ================================================================================
 ## INDIVIDUAL HALLUCINATION TYPE CORRELATIONS
@@ -187,10 +187,10 @@
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.197 *
-- Linear fit: y = -0.507x + 46.3
-- P-value: 0.0416
-- N samples: 107
+- Correlation: -0.200 *
+- Linear fit: y = -0.512x + 46.4
+- P-value: 0.0369
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.139 
@@ -199,10 +199,10 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: -0.118 
-- Linear fit: y = -4.051x + 30.4
-- P-value: 0.2247
-- N samples: 107
+- Correlation: -0.124 
+- Linear fit: y = -4.213x + 30.4
+- P-value: 0.1975
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.066 
@@ -211,20 +211,20 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: -0.036 
-- Linear fit: y = -1.684x + 30.1
-- P-value: 0.7102
-- N samples: 107
+- Correlation: -0.039 
+- Linear fit: y = -1.813x + 30.1
+- P-value: 0.6863
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: category1_input_misalignment
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.298 **
-- Linear fit: y = -0.175x + 8.1
-- P-value: 0.0018
-- N samples: 107
+- Correlation: -0.300 **
+- Linear fit: y = -0.176x + 8.1
+- P-value: 0.0015
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.203 
@@ -233,10 +233,10 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: 0.162 
-- Linear fit: y = 1.269x + 1.5
-- P-value: 0.0949
-- N samples: 107
+- Correlation: 0.152 
+- Linear fit: y = 1.175x + 1.5
+- P-value: 0.1151
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.129 
@@ -245,20 +245,20 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: -0.049 
-- Linear fit: y = -0.515x + 2.5
-- P-value: 0.6189
-- N samples: 107
+- Correlation: -0.052 
+- Linear fit: y = -0.547x + 2.5
+- P-value: 0.5940
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: category2_factual_errors
 ------------------------------------------------------------
 
 **Is Open Source:**
-- Correlation: -0.095 
-- Linear fit: y = -1.098x + 7.0
-- P-value: 0.3282
-- N samples: 107
+- Correlation: -0.107 
+- Linear fit: y = -1.220x + 7.0
+- P-value: 0.2685
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.059 
@@ -273,26 +273,26 @@
 - N samples: 57
 
 **Benchmark Score:**
-- Correlation: -0.038 
-- Linear fit: y = -0.033x + 7.7
-- P-value: 0.6991
-- N samples: 107
+- Correlation: -0.045 
+- Linear fit: y = -0.039x + 7.8
+- P-value: 0.6444
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: 0.034 
-- Linear fit: y = 0.527x + 6.1
-- P-value: 0.7296
-- N samples: 107
+- Correlation: 0.029 
+- Linear fit: y = 0.448x + 6.1
+- P-value: 0.7674
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: category3_logical_errors
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.235 *
-- Linear fit: y = -0.298x + 28.4
-- P-value: 0.0148
-- N samples: 107
+- Correlation: -0.240 *
+- Linear fit: y = -0.304x + 28.5
+- P-value: 0.0120
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.211 
@@ -301,16 +301,16 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: -0.192 *
-- Linear fit: y = -3.252x + 19.4
-- P-value: 0.0474
-- N samples: 107
+- Correlation: -0.198 *
+- Linear fit: y = -3.322x + 19.4
+- P-value: 0.0388
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: -0.108 
-- Linear fit: y = -2.484x + 20.1
-- P-value: 0.2664
-- N samples: 107
+- Correlation: -0.111 
+- Linear fit: y = -2.552x + 20.1
+- P-value: 0.2493
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.011 
@@ -323,10 +323,10 @@
 ------------------------------------------------------------
 
 **Is Open Source:**
-- Correlation: -0.159 
-- Linear fit: y = -1.002x + 2.4
-- P-value: 0.1009
-- N samples: 107
+- Correlation: -0.138 
+- Linear fit: y = -0.873x + 2.4
+- P-value: 0.1522
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: 0.109 
@@ -335,10 +335,10 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: 0.077 
-- Linear fit: y = 0.655x + 1.4
-- P-value: 0.4308
-- N samples: 107
+- Correlation: 0.082 
+- Linear fit: y = 0.708x + 1.4
+- P-value: 0.3975
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: 0.063 
@@ -347,20 +347,20 @@
 - N samples: 57
 
 **Benchmark Score:**
-- Correlation: 0.009 
-- Linear fit: y = 0.004x + 1.8
-- P-value: 0.9305
-- N samples: 107
+- Correlation: 0.023 
+- Linear fit: y = 0.011x + 1.6
+- P-value: 0.8117
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 1a_instruction_override
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.221 *
+- Correlation: -0.225 *
 - Linear fit: y = -0.039x + 1.8
-- P-value: 0.0220
-- N samples: 107
+- P-value: 0.0187
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.185 
@@ -368,39 +368,39 @@
 - P-value: 0.1684
 - N samples: 57
 
-**Is Open Source:**
-- Correlation: 0.130 
-- Linear fit: y = 0.303x + 0.3
-- P-value: 0.1828
-- N samples: 107
-
 **Days Since 2024-01-01:**
 - Correlation: -0.128 
 - Linear fit: y = -0.001x + 1.9
 - P-value: 0.3415
 - N samples: 57
 
+**Is Open Source:**
+- Correlation: 0.120 
+- Linear fit: y = 0.276x + 0.3
+- P-value: 0.2148
+- N samples: 109
+
 **Is Reasoning Model:**
-- Correlation: -0.071 
-- Linear fit: y = -0.225x + 0.6
-- P-value: 0.4661
-- N samples: 107
+- Correlation: -0.074 
+- Linear fit: y = -0.234x + 0.6
+- P-value: 0.4436
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 1b_context_omission
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.223 *
+- Correlation: -0.224 *
 - Linear fit: y = -0.082x + 4.0
-- P-value: 0.0211
-- N samples: 107
+- P-value: 0.0193
+- N samples: 109
 
 **Is Open Source:**
-- Correlation: 0.158 
-- Linear fit: y = 0.778x + 0.8
-- P-value: 0.1033
-- N samples: 107
+- Correlation: 0.151 
+- Linear fit: y = 0.734x + 0.8
+- P-value: 0.1171
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.119 
@@ -415,20 +415,20 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: 0.022 
-- Linear fit: y = 0.144x + 1.0
-- P-value: 0.8244
-- N samples: 107
+- Correlation: 0.020 
+- Linear fit: y = 0.130x + 1.0
+- P-value: 0.8396
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 1c_prompt_contradiction
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.242 *
+- Correlation: -0.245 *
 - Linear fit: y = -0.054x + 2.3
-- P-value: 0.0119
-- N samples: 107
+- P-value: 0.0102
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.193 
@@ -443,16 +443,16 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: -0.108 
-- Linear fit: y = -0.435x + 0.8
-- P-value: 0.2671
-- N samples: 107
+- Correlation: -0.110 
+- Linear fit: y = -0.443x + 0.8
+- P-value: 0.2529
+- N samples: 109
 
 **Is Open Source:**
-- Correlation: 0.063 
-- Linear fit: y = 0.188x + 0.4
-- P-value: 0.5161
-- N samples: 107
+- Correlation: 0.056 
+- Linear fit: y = 0.165x + 0.4
+- P-value: 0.5620
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 2a_concept_fabrication
@@ -465,22 +465,22 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: 0.057 
-- Linear fit: y = 0.256x + 1.0
-- P-value: 0.5575
-- N samples: 107
+- Correlation: 0.054 
+- Linear fit: y = 0.239x + 1.0
+- P-value: 0.5799
+- N samples: 109
 
 **Benchmark Score:**
-- Correlation: 0.039 
-- Linear fit: y = 0.010x + 0.9
-- P-value: 0.6888
-- N samples: 107
+- Correlation: 0.032 
+- Linear fit: y = 0.008x + 0.9
+- P-value: 0.7409
+- N samples: 109
 
 **Is Open Source:**
-- Correlation: 0.024 
-- Linear fit: y = 0.081x + 1.2
-- P-value: 0.8024
-- N samples: 107
+- Correlation: 0.015 
+- Linear fit: y = 0.049x + 1.2
+- P-value: 0.8771
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: 0.001 
@@ -493,22 +493,22 @@
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.084 
-- Linear fit: y = -0.066x + 7.2
-- P-value: 0.3884
-- N samples: 107
+- Correlation: -0.088 
+- Linear fit: y = -0.069x + 7.3
+- P-value: 0.3612
+- N samples: 109
+
+**Is Open Source:**
+- Correlation: -0.087 
+- Linear fit: y = -0.908x + 5.3
+- P-value: 0.3659
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.081 
 - Linear fit: y = -0.004x + 8.7
 - P-value: 0.5498
 - N samples: 57
-
-**Is Open Source:**
-- Correlation: -0.079 
-- Linear fit: y = -0.828x + 5.3
-- P-value: 0.4189
-- N samples: 107
 
 **Model Size (B):**
 - Correlation: -0.079 
@@ -517,14 +517,20 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: -0.003 
-- Linear fit: y = -0.041x + 4.9
-- P-value: 0.9763
-- N samples: 107
+- Correlation: -0.007 
+- Linear fit: y = -0.093x + 4.9
+- P-value: 0.9459
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 2c_false_citation
 ------------------------------------------------------------
+
+**Is Open Source:**
+- Correlation: -0.253 **
+- Linear fit: y = -0.361x + 0.6
+- P-value: 0.0080
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: 0.249 
@@ -532,23 +538,17 @@
 - P-value: 0.0617
 - N samples: 57
 
-**Is Open Source:**
-- Correlation: -0.244 *
-- Linear fit: y = -0.351x + 0.6
-- P-value: 0.0114
-- N samples: 107
-
 **Benchmark Score:**
-- Correlation: 0.222 *
-- Linear fit: y = 0.024x + -0.4
-- P-value: 0.0219
-- N samples: 107
+- Correlation: 0.212 *
+- Linear fit: y = 0.023x + -0.4
+- P-value: 0.0270
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: 0.160 
-- Linear fit: y = 0.312x + 0.2
-- P-value: 0.0992
-- N samples: 107
+- Correlation: 0.155 
+- Linear fit: y = 0.302x + 0.2
+- P-value: 0.1087
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: 0.131 
@@ -561,10 +561,10 @@
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.233 *
-- Linear fit: y = -0.253x + 22.9
-- P-value: 0.0156
-- N samples: 107
+- Correlation: -0.239 *
+- Linear fit: y = -0.258x + 23.0
+- P-value: 0.0125
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.176 
@@ -573,16 +573,16 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: -0.166 
-- Linear fit: y = -2.392x + 15.1
-- P-value: 0.0882
-- N samples: 107
+- Correlation: -0.172 
+- Linear fit: y = -2.464x + 15.1
+- P-value: 0.0734
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: -0.080 
-- Linear fit: y = -1.556x + 15.4
-- P-value: 0.4152
-- N samples: 107
+- Correlation: -0.083 
+- Linear fit: y = -1.618x + 15.4
+- P-value: 0.3930
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.004 
@@ -601,22 +601,22 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: -0.196 *
-- Linear fit: y = -0.904x + 4.3
-- P-value: 0.0429
-- N samples: 107
+- Correlation: -0.197 *
+- Linear fit: y = -0.899x + 4.3
+- P-value: 0.0397
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: -0.152 
-- Linear fit: y = -0.950x + 4.7
-- P-value: 0.1174
-- N samples: 107
+- Correlation: -0.153 
+- Linear fit: y = -0.956x + 4.7
+- P-value: 0.1115
+- N samples: 109
 
 **Benchmark Score:**
-- Correlation: -0.130 
+- Correlation: -0.131 
 - Linear fit: y = -0.045x + 5.5
-- P-value: 0.1806
-- N samples: 107
+- P-value: 0.1743
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.026 
@@ -629,10 +629,10 @@
 ------------------------------------------------------------
 
 **Is Open Source:**
-- Correlation: 0.159 
-- Linear fit: y = 0.043x + 0.0
-- P-value: 0.1020
-- N samples: 107
+- Correlation: 0.154 
+- Linear fit: y = 0.042x + -0.0
+- P-value: 0.1096
+- N samples: 109
 
 **Days Since 2024-01-01:**
 - Correlation: -0.084 
@@ -647,32 +647,32 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: 0.060 
+- Correlation: 0.059 
 - Linear fit: y = 0.022x + 0.0
-- P-value: 0.5394
-- N samples: 107
+- P-value: 0.5438
+- N samples: 109
 
 **Benchmark Score:**
-- Correlation: -0.026 
+- Correlation: -0.027 
 - Linear fit: y = -0.001x + 0.0
-- P-value: 0.7917
-- N samples: 107
+- P-value: 0.7769
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 4a_syntax_error
 ------------------------------------------------------------
 
 **Is Reasoning Model:**
-- Correlation: 0.097 
-- Linear fit: y = 0.471x + 0.1
-- P-value: 0.3183
-- N samples: 107
+- Correlation: 0.099 
+- Linear fit: y = 0.480x + 0.1
+- P-value: 0.3055
+- N samples: 109
 
 **Is Open Source:**
-- Correlation: -0.082 
-- Linear fit: y = -0.292x + 0.6
-- P-value: 0.4034
-- N samples: 107
+- Correlation: -0.075 
+- Linear fit: y = -0.264x + 0.6
+- P-value: 0.4407
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: 0.065 
@@ -687,20 +687,20 @@
 - N samples: 57
 
 **Benchmark Score:**
-- Correlation: 0.023 
-- Linear fit: y = 0.006x + 0.3
-- P-value: 0.8115
-- N samples: 107
+- Correlation: 0.029 
+- Linear fit: y = 0.008x + 0.3
+- P-value: 0.7653
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 4b_model_semantics_breach
 ------------------------------------------------------------
 
 **Is Open Source:**
-- Correlation: -0.161 
-- Linear fit: y = -0.672x + 1.7
-- P-value: 0.0969
-- N samples: 107
+- Correlation: -0.135 
+- Linear fit: y = -0.568x + 1.7
+- P-value: 0.1621
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: 0.116 
@@ -715,32 +715,32 @@
 - N samples: 57
 
 **Is Reasoning Model:**
-- Correlation: 0.044 
-- Linear fit: y = 0.246x + 1.2
-- P-value: 0.6560
-- N samples: 107
+- Correlation: 0.050 
+- Linear fit: y = 0.291x + 1.2
+- P-value: 0.6022
+- N samples: 109
 
 **Benchmark Score:**
-- Correlation: 0.009 
-- Linear fit: y = 0.003x + 1.3
-- P-value: 0.9304
-- N samples: 107
+- Correlation: 0.026 
+- Linear fit: y = 0.008x + 1.1
+- P-value: 0.7889
+- N samples: 109
 
 ------------------------------------------------------------
 ### Correlations with: 4c_visual_descr_mismatch
 ------------------------------------------------------------
 
 **Benchmark Score:**
-- Correlation: -0.103 
+- Correlation: -0.105 
 - Linear fit: y = -0.005x + 0.2
-- P-value: 0.2909
-- N samples: 107
+- P-value: 0.2765
+- N samples: 109
 
 **Is Reasoning Model:**
-- Correlation: -0.072 
-- Linear fit: y = -0.062x + 0.1
-- P-value: 0.4592
-- N samples: 107
+- Correlation: -0.074 
+- Linear fit: y = -0.063x + 0.1
+- P-value: 0.4456
+- N samples: 109
 
 **Model Size (B):**
 - Correlation: -0.069 
@@ -755,10 +755,10 @@
 - N samples: 57
 
 **Is Open Source:**
-- Correlation: -0.061 
-- Linear fit: y = -0.038x + 0.1
-- P-value: 0.5345
-- N samples: 107
+- Correlation: -0.064 
+- Linear fit: y = -0.040x + 0.1
+- P-value: 0.5065
+- N samples: 109
 
 ================================================================================
 ## SUMMARY STATISTICS
@@ -766,6 +766,9 @@
 
 ### Strongest Correlations (|r| > 0.3):
 ----------------------------------------
+**category1_input_misalignment vs Benchmark Score:**
+  r = -0.300, y = -0.176x + 8.1
+
 
 ================================================================================
 ## Legend:
@@ -787,96 +790,96 @@ How different hallucination categories correlate with each other:
 
 **Category 1: Input Misalignment**
   vs **Category 2: Factual Errors:**
-- Correlation: 0.402 ***
-- Linear fit: y = 0.591x + 5.4
+- Correlation: 0.404 ***
+- Linear fit: y = 0.596x + 5.3
 
 **Category 1: Input Misalignment**
   vs **Category 3: Logical Errors:**
 - Correlation: 0.465 ***
-- Linear fit: y = 1.006x + 16.0
+- Linear fit: y = 1.007x + 15.9
 
 **Category 1: Input Misalignment**
   vs **Category 4: Technical Errors:**
-- Correlation: 0.414 ***
-- Linear fit: y = 0.332x + 1.3
+- Correlation: 0.403 ***
+- Linear fit: y = 0.329x + 1.3
 
 **Category 2: Factual Errors**
   vs **Category 3: Logical Errors:**
-- Correlation: 0.480 ***
+- Correlation: 0.481 ***
 - Linear fit: y = 0.707x + 13.4
 
 **Category 2: Factual Errors**
   vs **Category 4: Technical Errors:**
-- Correlation: 0.594 ***
-- Linear fit: y = 0.325x + -0.2
+- Correlation: 0.576 ***
+- Linear fit: y = 0.319x + -0.1
 
 **Category 3: Logical Errors**
   vs **Category 4: Technical Errors:**
-- Correlation: 0.564 ***
-- Linear fit: y = 0.209x + -1.8
+- Correlation: 0.540 ***
+- Linear fit: y = 0.204x + -1.6
 
 ### TOP 20 STRONGEST INTER-HALLUCINATION CORRELATIONS
 ----------------------------------------
 
 **Category 3: Logical Errors vs 3a: Unsupported Leap:**
-  r = 0.969 ***, y = 0.827x + -0.8
+  r = 0.969 ***, y = 0.828x + -0.8
 
 **Category 2: Factual Errors vs 2b: Spurious Numeric:**
-  r = 0.955 ***, y = 0.870x + -0.8
+  r = 0.955 ***, y = 0.869x + -0.8
 
 **Category 1: Input Misalignment vs 1b: Context Omission:**
   r = 0.845 ***, y = 0.531x + 0.0
 
 **Category 4: Technical Errors vs 4b: Model Semantics Breach:**
-  r = 0.824 ***, y = 0.546x + 0.3
+  r = 0.830 ***, y = 0.553x + 0.3
 
 **Category 4: Technical Errors vs 4a: Syntax Error:**
-  r = 0.725 ***, y = 0.412x + -0.3
+  r = 0.726 ***, y = 0.407x + -0.3
 
 **Category 1: Input Misalignment vs 1a: Instruction Override:**
   r = 0.720 ***, y = 0.215x + 0.0
 
 **Category 1: Input Misalignment vs 1c: Prompt Contradiction:**
-  r = 0.671 ***, y = 0.254x + -0.1
+  r = 0.672 ***, y = 0.255x + -0.1
 
 **Category 3: Logical Errors vs 3b: Self Contradiction:**
-  r = 0.628 ***, y = 0.171x + 0.8
+  r = 0.626 ***, y = 0.170x + 0.8
 
 **Category 2: Factual Errors vs 4b: Model Semantics Breach:**
-  r = 0.604 ***, y = 0.219x + -0.1
-
-**Category 3: Logical Errors vs 4b: Model Semantics Breach:**
-  r = 0.595 ***, y = 0.147x + -1.3
+  r = 0.580 ***, y = 0.214x + 0.0
 
 **Category 2: Factual Errors vs Category 4: Technical Errors:**
-  r = 0.594 ***, y = 0.325x + -0.2
+  r = 0.576 ***, y = 0.319x + -0.1
 
-**3a: Unsupported Leap vs 4b: Model Semantics Breach:**
-  r = 0.578 ***, y = 0.167x + -1.0
+**Category 3: Logical Errors vs 4b: Model Semantics Breach:**
+  r = 0.566 ***, y = 0.142x + -1.1
 
 **Category 4: Technical Errors vs 2b: Spurious Numeric:**
-  r = 0.577 ***, y = 0.962x + 3.0
-
-**2b: Spurious Numeric vs 4b: Model Semantics Breach:**
-  r = 0.576 ***, y = 0.229x + 0.3
-
-**Category 3: Logical Errors vs Category 4: Technical Errors:**
-  r = 0.564 ***, y = 0.209x + -1.8
+  r = 0.564 ***, y = 0.927x + 3.0
 
 **Category 2: Factual Errors vs 4c: Visual Descr Mismatch:**
   r = 0.560 ***, y = 0.031x + -0.1
 
-**Category 4: Technical Errors vs 3a: Unsupported Leap:**
-  r = 0.530 ***, y = 1.218x + 11.7
+**2b: Spurious Numeric vs 4b: Model Semantics Breach:**
+  r = 0.559 ***, y = 0.227x + 0.3
+
+**3a: Unsupported Leap vs 4b: Model Semantics Breach:**
+  r = 0.546 ***, y = 0.161x + -0.8
+
+**Category 3: Logical Errors vs Category 4: Technical Errors:**
+  r = 0.540 ***, y = 0.204x + -1.6
 
 **2b: Spurious Numeric vs 4c: Visual Descr Mismatch:**
   r = 0.526 ***, y = 0.032x + -0.1
 
-**Category 2: Factual Errors vs Category 3: Logical Errors:**
-  r = 0.480 ***, y = 0.707x + 13.4
+**Category 4: Technical Errors vs 3a: Unsupported Leap:**
+  r = 0.504 ***, y = 1.142x + 11.8
 
-**1b: Context Omission vs 3a: Unsupported Leap:**
-  r = 0.478 ***, y = 1.405x + 12.5
+**Category 2: Factual Errors vs Category 3: Logical Errors:**
+  r = 0.481 ***, y = 0.707x + 13.4
+
+**Category 1: Input Misalignment vs 3a: Unsupported Leap:**
+  r = 0.478 ***, y = 0.884x + 12.3
 
 ### NOTABLE NEGATIVE CORRELATIONS (Trade-offs)
 ----------------------------------------
