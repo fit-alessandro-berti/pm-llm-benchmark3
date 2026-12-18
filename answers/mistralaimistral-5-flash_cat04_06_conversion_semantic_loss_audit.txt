@@ -1,0 +1,705 @@
+# 1. Source-Semantics Baseline
+
+Use these abbreviations for visible activities:
+
+- `R`: Register Change
+- `A`: Assess Risk
+- `P`: Prepare Evidence
+- `L`: Legal Review
+- `C`: Configure Trial
+- `I`: Inspect Trial
+- `D`: Correct Defect
+- `X`: Release Change
+- `Z`: Archive Change
+
+`V1 = C I` and `V2 = C I D C I`. When `L` is absent, the positive traces below assume that the silent `skip_legal` alternative was taken. A negative witness for an absence-of-order invariant is a **trace-set deficiency**, rather than one invalid trace.
+
+| Invariant ID | Invariant | Positive witness | Negative witness | Observable after hiding tau? |
+|---|---|---|---|---|
+| S1 | `R` occurs first. `A` and `P` occur only after registration. | `R A P C I X Z` | `A R P C I X Z` | Yes, from visible traces. |
+| S2 | `A` and `P` have no ordering relation and may occur in either order. | Both `R A P C I X Z` and `R P A C I X Z` are accepted. | A model accepting only one of those two orders. | The absence of a fixed visible order is observable from the trace set. True concurrency is not established by two traces alone. |
+| S3 | Legal review is optional, may occur only after `A`, and occurs at most once. The alternative is silent. | Without legal: `R A P C I X Z`. With legal: `R A P L C I X Z`. | `R L A P C I X Z`; also a model in which the no-`L` trace is rejected. | Partially. Presence/absence of `L` is visible; the silent choice and silent branch completion are not. |
+| S4 | There is no edge ordering optional legal against verification. Either may finish first, and their execution may overlap at the model level. | `R P A L C I X Z`, `R P A C I L X Z`, and, if composite-node interleaving is intended, `R P A C L I X Z`. | A model that forces every trace into only `L`-before-verification or only verification-before-`L`. | Visible ordering and interleaving are observable. Actual simultaneity and internal silent state are not. |
+| S5 | Verification cannot start until both `A` and `P` are complete. | `R P A C I X Z` and `R A P C I X Z`. | `R A C I P X Z`, where verification starts before `P`. | Yes. |
+| S6 | Every verification iteration executes `C` before `I`. The loop body is the first LOOP child; `D` is the redo child and separates repeated iterations. | `R A P C I D C I X Z` | `R A P I C X Z`, `R A P C D I X Z`, or `R A P D C I X Z`. | Yes for visible activity order. Iteration identity can require care if unrelated activities interleave. |
+| S7 | At least one verification iteration occurs. Zero or more redo iterations may follow. | Both `... C I X Z` and `... C I D C I X Z` are accepted. | `R A P X Z` has zero iterations; `R A P C I D X Z` ends after redo without the required next body. | Yes, from visible `C`, `I`, and `D` occurrences. |
+| S8 | `X` waits for both completion of the optional-legal branch—`L` or silent skip—and completion of verification. | `R P A C I L X Z` and `R A P C I X Z`. | `R P A C I X L Z`, where release precedes the selected legal activity. | Partially. The `L`/`X` order is visible; completion of the silent skip branch is not directly visible. |
+| S9 | `X` precedes `Z`; `Z` is final, with no subsequent activity. Acceptance requires the exact final marking, not merely a final-looking visible trace. | Every valid trace above ends in `X Z`. | `R A P C I Z X` or `R A P C I X Z L`. | Visible finality is observable. Exact marking finality is not observable after tau hiding and requires net-level inspection. |
+
+Additionally, `R`, `A`, `P`, `X`, and `Z` each occur once; `L` occurs zero or one time; `C` and `I` occur once per verification iteration; and `D` occurs once per redo.
+
+# 2. Candidate Conversion Pipelines
+
+| Pipeline | PM4Py calls | Expected benefit | Expected risk | Failure condition |
+|---|---|---|---|---|
+| **P1 — primary:** POWL  accepting Petri net  BPMN | `pm4py.convert_to_petri_net(source_powl)`; `pm4py.convert_to_bpmn(net, im, fm)` | Fewest explicit intermediate representations. The accepting net retains explicit places, transitions, concurrency, silent transitions, and markings for validation. | Petri-net-to-BPMN conversion can still introduce gateways or routing structure. A returned BPMN object does not demonstrate preservation, and its layout can suggest false ordering. | Conversion raises an exception; a marking is `None`; the net is not a workflow net or is unsound; required witnesses fail; or BPMN round trip changes behavior. |
+| **P2:** POWL  accepting Petri net  process tree  BPMN | `pm4py.convert_to_petri_net(source_powl)`; `pm4py.convert_to_process_tree(net, im, fm)`; `pm4py.convert_to_bpmn(tree)` | If successful, a block-structured tree may produce simpler and more readable BPMN, especially for XOR and LOOP constructs. | The cross-branch dependencies and partial-order concurrency may not be block-structured enough for a faithful tree. Structuring can reject the net or alter concurrency, optionality, loop scope, or joins. | `convert_to_process_tree` raises or returns `None`; tree-to-BPMN conversion fails; or subsequent invariant and round-trip checks fail. |
+
+**Primary choice: P1.** It avoids making a process tree mandatory and retains the accepting Petri net as a behavioral reference. This is not a guarantee that P1 is faithful.
+
+If P2 raises an exception, that exception must be recorded and interpreted as a failure of this structuring route in the installed PM4Py version. It does not prove that the source POWL is invalid, and it must not be handled by silently substituting an arbitrary sequence. No direct POWL-to-BPMN API is assumed.
+
+# 3. Conversion Code
+
+The following code continues after the authoritative `source_powl` definition. It treats conversion, visualization, and diagnostic failures separately so that a visualization error is not misreported as a conversion error.
+
+```python
+# Run after defining source_powl.
+from pathlib import Path
+import pm4py
+
+OUT = Path("powl_conversion_audit")
+OUT.mkdir(parents=True, exist_ok=True)
+
+issues = []
+diagnostics = {}
+accepting_nets = {}
+roundtripped_nets = {}
+bpmn_models = {}
+
+net_from_powl = None
+im_from_powl = None
+fm_from_powl = None
+bpmn_from_net = None
+tree_from_net = None
+bpmn_from_tree = None
+
+print("PM4Py version:", getattr(pm4py, "__version__", "unknown"))
+
+
+def record_issue(stage, exc):
+    """Record and print failures; do not silently suppress them."""
+    message = f"{type(exc).__name__}: {exc}"
+    issues.append({"stage": stage, "error": message})
+    print(f"[{stage}] {message}")
+
+
+def checked_accepting_net(value, stage):
+    """
+    Validate the conversion result without assuming that markings are non-null.
+    Empty markings are not rejected merely because they are falsey.
+    """
+    if not isinstance(value, (tuple, list)) or len(value) != 3:
+        raise TypeError(
+            f"{stage}: expected (net, initial_marking, final_marking), "
+            f"got {type(value).__name__}"
+        )
+
+    net, im, fm = value
+    if net is None:
+        raise ValueError(f"{stage}: returned a null Petri net")
+    if im is None:
+        raise ValueError(f"{stage}: returned a null initial marking")
+    if fm is None:
+        raise ValueError(f"{stage}: returned a null final marking")
+
+    return net, im, fm
+
+
+def diagnose_accepting_net(name, marked_net):
+    """Run both diagnostics on every successfully registered accepting net."""
+    net, im, fm = marked_net
+    result = {
+        "workflow_net": None,
+        "soundness_result": None,
+    }
+    diagnostics[name] = result
+
+    try:
+        result["workflow_net"] = bool(pm4py.check_is_workflow_net(net))
+    except Exception as exc:
+        record_issue(f"{name}: workflow-net diagnostic", exc)
+
+    try:
+        # Keep the returned value opaque: versions may differ in its exact type.
+        result["soundness_result"] = pm4py.check_soundness(
+            net, im, fm, print_diagnostics=True
+        )
+    except Exception as exc:
+        record_issue(f"{name}: soundness diagnostic", exc)
+
+
+def register_accepting_net(name, marked_net, is_roundtrip=False):
+    accepting_nets[name] = marked_net
+    if is_roundtrip:
+        roundtripped_nets[name] = marked_net
+
+    diagnose_accepting_net(name, marked_net)
+
+    net, im, fm = marked_net
+    try:
+        pm4py.save_vis_petri_net(
+            net, im, fm, str(OUT / f"{name}.png")
+        )
+    except Exception as exc:
+        record_issue(f"{name}: Petri-net visualization", exc)
+
+
+def save_bpmn_visualization(name, bpmn):
+    try:
+        pm4py.save_vis_bpmn(bpmn, str(OUT / f"{name}.png"))
+    except Exception as exc:
+        record_issue(f"{name}: BPMN visualization", exc)
+
+
+def roundtrip_bpmn(name, bpmn):
+    """Convert a produced BPMN model back to an accepting net, if possible."""
+    try:
+        marked_net = checked_accepting_net(
+            pm4py.convert_to_petri_net(bpmn),
+            name,
+        )
+    except Exception as exc:
+        record_issue(f"{name}: BPMN -> accepting Petri net", exc)
+        return None
+
+    register_accepting_net(name, marked_net, is_roundtrip=True)
+    return marked_net
+
+
+# Save the authoritative source visualization independently of later failures.
+try:
+    pm4py.save_vis_powl(source_powl, str(OUT / "00_source_powl.png"))
+except Exception as exc:
+    record_issue("source POWL visualization", exc)
+
+
+# P1, first stage: POWL -> accepting Petri net.
+try:
+    marked_from_powl = checked_accepting_net(
+        pm4py.convert_to_petri_net(source_powl),
+        "POWL -> accepting Petri net",
+    )
+    net_from_powl, im_from_powl, fm_from_powl = marked_from_powl
+    register_accepting_net("01_powl_accepting_net", marked_from_powl)
+except Exception as exc:
+    record_issue("POWL -> accepting Petri net", exc)
+
+
+# P1, second stage: accepting Petri net -> BPMN -> accepting Petri net.
+if net_from_powl is None:
+    record_issue(
+        "P1 BPMN conversion",
+        RuntimeError("Skipped because the source accepting net is unavailable"),
+    )
+else:
+    try:
+        bpmn_from_net = pm4py.convert_to_bpmn(
+            net_from_powl, im_from_powl, fm_from_powl
+        )
+        if bpmn_from_net is None:
+            raise ValueError("Petri-net -> BPMN returned None")
+        bpmn_models["02_direct_bpmn"] = bpmn_from_net
+    except Exception as exc:
+        record_issue("P1: accepting Petri net -> BPMN", exc)
+    else:
+        save_bpmn_visualization("02_direct_bpmn", bpmn_from_net)
+        roundtrip_bpmn("03_direct_bpmn_roundtrip", bpmn_from_net)
+
+
+# P2: attempt the process-tree intermediate inside try/except.
+if net_from_powl is not None:
+    try:
+        tree_from_net = pm4py.convert_to_process_tree(
+            net_from_powl, im_from_powl, fm_from_powl
+        )
+        if tree_from_net is None:
+            raise ValueError("Petri-net -> process tree returned None")
+    except Exception as exc:
+        tree_from_net = None
+        record_issue(
+            "P2: accepting Petri net -> process tree; "
+            "dependent tree-BPMN stages skipped",
+            exc,
+        )
+    else:
+        try:
+            pm4py.save_vis_process_tree(
+                tree_from_net, str(OUT / "04_process_tree.png")
+            )
+        except Exception as exc:
+            record_issue("process-tree visualization", exc)
+
+        # A successful tree conversion does not imply successful or faithful BPMN.
+        try:
+            bpmn_from_tree = pm4py.convert_to_bpmn(tree_from_net)
+            if bpmn_from_tree is None:
+                raise ValueError("Process-tree -> BPMN returned None")
+            bpmn_models["05_tree_bpmn"] = bpmn_from_tree
+        except Exception as exc:
+            record_issue("P2: process tree -> BPMN", exc)
+        else:
+            save_bpmn_visualization("05_tree_bpmn", bpmn_from_tree)
+            roundtrip_bpmn("06_tree_bpmn_roundtrip", bpmn_from_tree)
+
+
+print("Accepting nets:", sorted(accepting_nets))
+print("Round-tripped nets:", sorted(roundtripped_nets))
+print("Diagnostics:", diagnostics)
+print("Recorded issues:")
+for issue in issues:
+    print(issue)
+```
+
+# 4. Preservation and Loss Audit
+
+No conversion has been executed in this document. Therefore, no row below claims runtime validation or an actual conversion failure. Those assessments must be assigned from the generated logs. In particular, `validated preserved` should be used only for the specific property and bound actually tested, not for the model as a whole.
+
+| Source invariant | POWLPetri | PetriBPMN | PetriTree | BPMN round trip | Evidence or uncertainty |
+|---|---|---|---|---|---|
+| S1–S2: registration first; `A`/`P` unordered | expected preserved | ambiguous | not tested | not tested | Inspect initial enabling and require both `A P` and `P A` witnesses. Two interleavings alone do not prove true concurrency. |
+| S3: optional legal with silent skip | expected preserved | ambiguous | not tested | not tested | Require both presence and absence of `L`; inspect silent transitions and ensure legal cannot occur before `A`. |
+| S4: no legal/verification ordering edge | expected preserved | ambiguous | not tested | not tested | Test both completion orders and the intended interleaving witness. A fixed sequence in either direction is a semantic loss. |
+| S5: verification joins `A` and `P` | expected preserved | ambiguous | not tested | not tested | Reject any trace beginning verification after only one of `A` or `P`. |
+| S6–S7: ordered trial body, binary LOOP scope, minimum one iteration | expected preserved | ambiguous | not tested | not tested | Test `V1`, `V2`, redo-first, defect-inside-body, and zero-iteration cases. A BPMN loop icon is insufficient evidence. |
+| S8: release joins legal-branch resolution and verification | expected preserved | ambiguous | not tested | not tested | Require release after `L` when legal is selected and after verification in all cases. Silent skip completion needs net-level inspection. |
+| S9: release/archive order and exact final acceptance | expected preserved | ambiguous | not tested | not tested | Check non-null initial/final markings, exact final-marking equality, and whether the final marking has enabled outgoing transitions. |
+| Visible-label identity and tau hiding | expected preserved | ambiguous | not tested | not tested | Compare label multiplicities and silent-transition counts. Splitting, duplication, renaming, or making tau visible can invalidate label-based comparisons. |
+
+Important interpretation points:
+
+- **True concurrency versus arbitrary interleaving:** Accepting both `A P` and `P A` shows absence of a fixed visible order, but an arbitrary interleaving scheduler can produce the same two traces. Visible-language equality, footprints, and reachability counts do not by themselves prove identical causal independence. Stronger evidence would require inspection of the net or a step/pomset-style comparison.
+- **The missing legal/verification edge:** A converter must not turn incomparability into `L  verification` or `verification  L`. The release join must synchronize the branches without accidentally sequencing them.
+- **Silent optional behavior:** Hiding tau makes the skip alternative invisible. A no-`L` trace does not show when the silent branch completed, and visible-trace equality does not establish identical internal silent state or absence of silent cycling.
+- **Binary-loop semantics:** `Operator.LOOP` with children `[trial_body, correct_defect]` means “execute the body, then optionally execute redo followed by the body again.” It is not permission to start with `D`, execute `D` inside the trial body, or exit immediately after `D`.
+- **The join before release:** Both the optional-legal branch and verification must be complete. Verification itself has a separate join on `A` and `P`.
+- **Activity-label uniqueness:** The source has unique visible labels and a silent transition with label `None`. Converters may introduce additional silent transitions or split one logical activity into several transitions. Label-based trace comparison can then conceal differences in transition identity.
+- **Initial and final markings:** Non-null markings are only a technical prerequisite. Exploration must start at each net’s own initial marking and accept only exact equality with its own final marking. Place names and object identities from separately generated nets should not be compared directly.
+- **Gateway and routing-node ambiguity:** BPMN gateway icons, empty routing nodes, and graph layout are not sufficient evidence of behavior; see the next-but-one section.
+
+If P2 raises an exception, its dependent tree assessments become `conversion failed`. If a required positive trace disappears or a negative trace is accepted, the affected property is `lost`; a merely simpler or differently routed representation may be `approximated`, but only after the exact difference is documented.
+
+# 5. Round-Trip Validation Code
+
+This code continues from the previous section. It uses soundness diagnostics already collected, attempts footprints and reachability graphs only when full-state analysis is defensible, and performs a separately bounded visible-trace exploration for every accepting net.
+
+```python
+from collections import Counter
+from pprint import pprint
+from pm4py.objects.petri_net.utils import petri_utils
+
+# Numeric bounds are part of the comparison claim, not incidental implementation details.
+MAX_VISIBLE = 12
+MAX_LOOP_ITERATIONS = 2       # Counts visible "Configure Trial" occurrences.
+MAX_TOTAL_STEPS = 80          # Visible plus silent transition firings.
+MAX_SILENT_PER_SEGMENT = 16   # Consecutive silent firings between visible events.
+MAX_VISITS = 200000           # Resource cap; hitting it invalidates exhaustiveness.
+
+LOOP_LABEL = "Configure Trial"
+
+
+def marking_key(marking):
+    """A hashable key for cycle detection within one net."""
+    return tuple(sorted(
+        (id(place), int(tokens))
+        for place, tokens in marking.items()
+        if int(tokens) != 0
+    ))
+
+
+def bounded_visible_traces(marked_net):
+    """
+    Explore visible accepted traces under explicit resource/semantic bounds.
+
+    - Transitions whose label is None are silent.
+    - A trace is completed only when marking == final_marking exactly.
+    - Consecutive silent cycles are collapsed.
+    - Visible length, Configure Trial count, total steps, and consecutive
+      silent steps are bounded.
+    """
+    net, im, fm = marked_net
+    if im is None or fm is None:
+        raise ValueError("Bounded exploration requires non-null markings")
+
+    accepted = set()
+    stats = {
+        "visited": 0,
+        "bound_hits": 0,
+        "silent_cycles_collapsed": 0,
+        "resource_limit_hit": False,
+        "errors": [],
+        "final_marking_with_enabled_transitions": 0,
+        "exhaustive_under_stated_bounds": False,
+    }
+
+    # Stack item:
+    # marking, visible trace, total steps, consecutive silent steps,
+    # markings in the current silent segment, Configure Trial count
+    stack = [(
+        im,
+        tuple(),
+        0,
+        0,
+        frozenset({marking_key(im)}),
+        0,
+    )]
+
+    while stack:
+        if stats["visited"] >= MAX_VISITS:
+            stats["resource_limit_hit"] = True
+            break
+
+        marking, trace, steps, silent_steps, silent_marks, iterations = \
+            stack.pop()
+        stats["visited"] += 1
+
+        # Exact final-marking equality; no subset or "enough tokens" test.
+        if marking == fm:
+            accepted.add(trace)
+            try:
+                if pm4py.get_enabled_transitions(net, marking):
+                    stats["final_marking_with_enabled_transitions"] += 1
+            except Exception as exc:
+                stats["errors"].append(
+                    f"final-marking enabling check: {type(exc).__name__}: {exc}"
+                )
+            # Do not extend a completed accepting trace.
+            continue
+
+        if steps >= MAX_TOTAL_STEPS:
+            stats["bound_hits"] += 1
+            continue
+
+        try:
+            enabled = pm4py.get_enabled_transitions(net, marking)
+        except Exception as exc:
+            stats["errors"].append(
+                f"get_enabled_transitions: {type(exc).__name__}: {exc}"
+            )
+            continue
+
+        for transition in enabled:
+            try:
+                new_marking = petri_utils.fire_transition(
+                    net, marking, transition
+                )
+            except Exception as exc:
+                stats["errors"].append(
+                    f"fire_transition: {type(exc).__name__}: {exc}"
+                )
+                continue
+
+            label = transition.label
+            new_key = marking_key(new_marking)
+
+            if label is None:
+                # A repeated marking in one consecutive silent segment is a
+                # silent cycle. Deleting that cycle leaves visible behavior and
+                # the possible continuations unchanged.
+                if new_key in silent_marks:
+                    stats["silent_cycles_collapsed"] += 1
+                    continue
+
+                if silent_steps + 1 > MAX_SILENT_PER_SEGMENT:
+                    stats["bound_hits"] += 1
+                    continue
+
+                stack.append((
+                    new_marking,
+                    trace,
+                    steps + 1,
+                    silent_steps + 1,
+                    silent_marks | {new_key},
+                    iterations,
+                ))
+            else:
+                new_trace = trace + (label,)
+
+                if len(new_trace) > MAX_VISIBLE:
+                    stats["bound_hits"] += 1
+                    continue
+
+                new_iterations = iterations + int(label == LOOP_LABEL)
+                if new_iterations > MAX_LOOP_ITERATIONS:
+                    stats["bound_hits"] += 1
+                    continue
+
+                # A visible event starts a new consecutive-silent segment.
+                stack.append((
+                    new_marking,
+                    new_trace,
+                    steps + 1,
+                    0,
+                    frozenset({new_key}),
+                    new_iterations,
+                ))
+
+    stats["exhaustive_under_stated_bounds"] = (
+        not stats["resource_limit_hit"] and not stats["errors"]
+    )
+    return accepted, stats
+
+
+def label_and_marking_report(marked_net):
+    net, im, fm = marked_net
+    visible = Counter(
+        t.label for t in net.transitions if t.label is not None
+    )
+    return {
+        "visible_label_multiset": dict(visible),
+        "duplicate_visible_labels": {
+            label: count for label, count in visible.items() if count > 1
+        },
+        "silent_transition_count": sum(
+            t.label is None for t in net.transitions
+        ),
+        "initial_place_count": len(im),
+        "final_place_count": len(fm),
+        "initial_total_tokens": sum(int(v) for v in im.values()),
+        "final_total_tokens": sum(int(v) for v in fm.values()),
+    }
+
+
+def full_state_analysis_permitted(name):
+    """
+    Avoid potentially unbounded footprint/reachability analysis on a net whose
+    basic diagnostics have not succeeded.
+    """
+    d = diagnostics.get(name, {})
+    return (
+        d.get("workflow_net") is True
+        and d.get("soundness_result") is True
+    )
+
+
+def safe_footprints(name, marked_net):
+    if not full_state_analysis_permitted(name):
+        return False, "Skipped: workflow-net/soundness not established"
+
+    net, im, fm = marked_net
+    try:
+        return True, pm4py.discover_footprints(net, im, fm)
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+reachability_graphs = {}
+
+
+def safe_reachability(name, marked_net):
+    if not full_state_analysis_permitted(name):
+        return False, "Skipped: workflow-net/soundness not established"
+
+    net, im, fm = marked_net
+    try:
+        graph = pm4py.convert_to_reachability_graph(net, im, fm)
+        reachability_graphs[name] = graph
+
+        # Counts are version-tolerant supporting diagnostics, not isomorphism.
+        def optional_len(value):
+            try:
+                return len(value)
+            except Exception:
+                return None
+
+        signature = {
+            "type": type(graph).__name__,
+            "state_count": optional_len(getattr(graph, "states", None)),
+            "transition_count": optional_len(
+                getattr(graph, "transitions", None)
+            ),
+        }
+        return True, signature
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+# Visible positive and negative witnesses.
+R = "Register Change"
+A = "Assess Risk"
+P = "Prepare Evidence"
+L = "Legal Review"
+C = "Configure Trial"
+I = "Inspect Trial"
+D = "Correct Defect"
+X = "Release Change"
+Z = "Archive Change"
+
+POSITIVE_WITNESSES = [
+    (R, A, P, C, I, X, Z),                   # Silent legal skip.
+    (R, P, A, L, C, I, X, Z),               # Reverse A/P order.
+    (R, P, A, C, I, L, X, Z),               # Verification before legal.
+    (R, P, A, C, L, I, X, Z),               # Legal/verification interleaving.
+    (R, A, P, C, I, D, C, I, X, Z),         # Two iterations.
+]
+
+NEGATIVE_WITNESSES = [
+    (R, A, C, I, P, X, Z),                   # Verification before P.
+    (R, P, A, C, I, X, L, Z),               # Release before legal.
+    (R, A, P, X, Z),                         # Zero verification iterations.
+    (R, A, P, D, C, I, X, Z),               # Redo before first body.
+    (R, A, P, C, I, D, X, Z),               # Redo without next body.
+    (R, A, P, C, D, I, X, Z),               # Defect inside trial body.
+    (R, A, P, C, I, Z, X),                   # Archive before release.
+    (R, L, A, P, C, I, X, Z),               # Legal before Assess Risk.
+]
+
+
+SOURCE_NAME = "01_powl_accepting_net"
+if SOURCE_NAME not in accepting_nets:
+    raise RuntimeError(
+        "Cannot compare round trips: the source accepting net is unavailable; "
+        "inspect the recorded conversion issues"
+    )
+
+trace_results = {}
+footprint_results = {}
+reachability_results = {}
+structural_reports = {}
+
+for name, marked_net in accepting_nets.items():
+    trace_results[name] = bounded_visible_traces(marked_net)
+    footprint_results[name] = safe_footprints(name, marked_net)
+    reachability_results[name] = safe_reachability(name, marked_net)
+    structural_reports[name] = label_and_marking_report(marked_net)
+
+source_traces, source_stats = trace_results[SOURCE_NAME]
+source_fp_ok, source_fp = footprint_results[SOURCE_NAME]
+source_rg_ok, source_rg_signature = reachability_results[SOURCE_NAME]
+
+comparisons = {}
+
+for name in roundtripped_nets:
+    traces, stats = trace_results[name]
+    fp_ok, fp = footprint_results[name]
+    rg_ok, rg_signature = reachability_results[name]
+
+    extra = traces - source_traces
+    missing = source_traces - traces
+
+    footprints_equal = None
+    if fp_ok and source_fp_ok:
+        try:
+            # Opaque and implementation-dependent; supporting evidence only.
+            footprints_equal = bool(fp == source_fp)
+        except Exception:
+            footprints_equal = None
+
+    reachability_counts_equal = None
+    if rg_ok and source_rg_ok:
+        count_keys = ("state_count", "transition_count")
+        if all(
+            rg_signature.get(k) is not None
+            and source_rg_signature.get(k) is not None
+            for k in count_keys
+        ):
+            reachability_counts_equal = all(
+                rg_signature[k] == source_rg_signature[k]
+                for k in count_keys
+            )
+
+    comparisons[name] = {
+        "diagnostics": diagnostics.get(name),
+        "labels_and_markings": structural_reports[name],
+        "footprints_equal_opaque": footprints_equal,
+        "reachability_signature": rg_signature,
+        "reachability_counts_equal_not_isomorphism":
+            reachability_counts_equal,
+        "exploration": stats,
+        "trace_set_equal_under_bounds": traces == source_traces,
+        "extra_trace_count": len(extra),
+        "extra_traces_sample": sorted(extra)[:20],
+        "missing_trace_count": len(missing),
+        "missing_traces_sample": sorted(missing)[:20],
+        "missing_positive_witnesses": [
+            trace for trace in POSITIVE_WITNESSES if trace not in traces
+        ],
+        "accepted_negative_witnesses": [
+            trace for trace in NEGATIVE_WITNESSES if trace in traces
+        ],
+    }
+
+print("Source structural report:", structural_reports[SOURCE_NAME])
+print("Source bounded exploration:", source_stats)
+print("Round-trip comparisons:")
+pprint(comparisons)
+```
+
+The exploration is exhaustive only for visible traces having an accepting run that satisfies all stated numeric bounds, avoids a repeated marking within a consecutive silent segment, and is reached without hitting `MAX_VISITS` or recording an error. Silent-cycle deletion preserves the visible accepted trace because the cycle starts and ends at the same marking and can be removed before using the same continuation.
+
+`bound_hits` means that runs outside the numeric bounds were excluded. `resource_limit_hit` or a nonempty `errors` list makes even the bounded exhaustiveness claim incomplete. The comparison is **not exhaustive for the unbounded loop language**. Different silent routings can also consume different numbers of steps, so a bound-related difference must be investigated rather than automatically classified as semantic loss.
+
+An accepted negative witness is a definite counterexample. A missing positive witness is strong evidence of loss only when the witness is within the bounds and exploration completed without resource errors. Footprint equality and reachability-graph counts are supporting diagnostics, not proofs of language equivalence, causal equivalence, or graph isomorphism.
+
+# 6. Visual-Semantics Review
+
+A BPMN diagram can be behaviorally acceptable as a converted net yet still invite incorrect stakeholder readings.
+
+- **Parallel gateways:** A `+` gateway may suggest a particular split/join structure, but the icon alone does not establish correct token synchronization or pairing. Assess Risk and Prepare Evidence may be drawn in an order that looks mandatory even though they are unordered. Conversely, a visually parallel drawing does not prove true concurrency.
+- **Exclusive gateways:** The optional-legal XOR may look like a data-based business decision even though the source specifies no data condition. The silent skip may appear as an empty flow, an unlabeled routing node, or a path that looks invalid. Stakeholders may consequently read Legal Review as mandatory or invent an approval rule.
+- **Loop visualization:** A back edge, cycle, subprocess, or loop marker does not prove the binary PM4Py LOOP semantics. In particular, the diagram must not suggest that Correct Defect can occur first, that Configure Trial and Inspect Trial can be reversed, or that zero iterations are allowed.
+- **Silent routing nodes:** An unlabeled BPMN node is not necessarily business-meaningless in every tool, and a visible task should not be mistaken for tau. Documentation must identify which nodes are routing-only and which transitions are hidden during visible-trace comparison.
+- **Joins before release:** Layout can obscure the fact that Release Change has two independent prerequisites: resolution of optional legal and completion of verification. It can also obscure the earlier join of Assess Risk and Prepare Evidence before verification.
+- **Apparent graph ordering:** Left-to-right position, vertical placement, edge crossings, and proximity are layout properties. Only the underlying model’s semantics count. In particular, lack of a visual edge between legal and verification must not be “clarified” by readers into an ordering.
+
+Recommended derivative annotations are:
+
+1. A legend distinguishing business activities, silent routing, and gateways.
+2. Gateway split/join identifiers and a textual statement of their synchronization meaning.
+3. Branch documentation such as “Legal Review or silent skip; no data condition is specified.”
+4. The loop rule: “Execute `Configure Trial  Inspect Trial` at least once; each redo is `Correct Defect` followed by another complete body.”
+5. The release rule: “Release requires legal-branch resolution and verification completion.”
+6. The statement “Graph layout is non-semantic; absence of an edge denotes absence of ordering where declared by the source.”
+7. Links to the positive/negative witnesses and the machine-generated validation report.
+
+These annotations should document the derivative, not silently repair it. Semantic corrections belong in the authoritative source followed by regeneration.
+
+# 7. Rejection Criteria
+
+A conversion result should be rejected, or quarantined pending further evidence, under any of the following conditions:
+
+1. **Technical conversion failure:** A required conversion raises an exception, returns `None`, or returns a null initial/final marking. A process-tree failure rejects P2, but does not by itself reject P1.
+2. **Unsound or structurally invalid net:** The result is not a workflow net, soundness returns false, or a diagnostic raises an unresolved exception.
+3. **Loss of a required order or interleaving:** A completed, sufficiently bounded exploration loses a required positive witness, including either `A`/`P` order or either legal/verification completion order. If resource limits were hit, quarantine the equivalence claim as inconclusive rather than claiming proof.
+4. **Admission of an invalid trace:** Any negative witness is accepted—for example, verification before Prepare Evidence, release before verification or selected Legal Review, zero verification iterations, redo before the first body, or Archive Change before Release Change.
+5. **Collapse of optional behavior:** Legal Review becomes mandatory, silent skip becomes impossible, legal can occur before Assess Risk, or silent routing bypasses the required release join.
+6. **Loop-semantic drift:** The result permits zero iterations, reverses Configure Trial and Inspect Trial, starts with Correct Defect, allows Correct Defect inside the body, or permits release immediately after Correct Defect without another body.
+7. **Failed exact-final-marking test:** A trace is accepted at a marking other than the exact final marking, the initial marking is wrong, or the final marking retains unexpected enabled outgoing behavior.
+8. **Unexplained bounded trace-set difference:** The source and round-tripped net differ within a completed exhaustive bound. Differences caused solely by resource exhaustion must be labeled inconclusive rather than ignored.
+9. **Label or tau-mapping damage:** Required labels disappear, visible activities are duplicated or renamed without a documented mapping, or silent routing becomes visible. Such damage can invalidate the comparison harness itself.
+10. **Unresolved visualization ambiguity:** The stakeholder BPMN rendering implies mandatory legal review, fixed ordering of unordered nodes, incorrect loop scope, or an inadequate release join. Quarantine the visualization until annotated or regenerated, even if the underlying net passes technical checks.
+
+A reachability-count or footprint mismatch alone should trigger investigation, not automatic rejection, because behaviorally related nets can have different internal routing and state counts.
+
+# 8. Canonical Representation Recommendation
+
+**Authoritative editable storage should be the source POWL**, together with its source-code revision and a pinned PM4Py version. It directly expresses the partial order, composite loop scope, XOR with a silent alternative, and synchronization edges. BPMN layout and process-tree block structure should not become the de facto source of truth.
+
+For each released version, also retain the directly generated accepting Petri net as an **immutable behavioral reference** for that exact POWL/PM4Py combination. It is derivative, not independently editable authority, but it provides a stable source-side artifact for subsequent comparisons.
+
+All of the following are derivative artifacts:
+
+- accepting Petri nets and their markings;
+- direct and tree-derived BPMN models;
+- process trees;
+- round-tripped nets;
+- footprints and reachability graphs;
+- PNG visualizations;
+- validation reports.
+
+Each published derivative should be accompanied by:
+
+1. The source POWL hash/version, PM4Py version, conversion route, and parameters.
+2. Non-null marking checks and initial/final marking summaries.
+3. Workflow-net and soundness results, including exceptions and diagnostics.
+4. Activity-label multiplicity and silent-transition reports.
+5. Positive/negative witness results.
+6. Bounded trace-comparison results, including all bounds, bound hits, silent-cycle counts, resource-limit status, and an explicit exhaustiveness statement.
+7. Footprint and reachability evidence where safely obtainable, with their limitations stated.
+8. Any conversion exception and the resulting quarantine decision.
+9. For stakeholder BPMN, a visual-semantics review and the annotation version.
+
+A **process-tree intermediate is optional**, never mandatory. It may be used only when conversion succeeds and the resulting tree/BPMN route passes the same invariant and round-trip evidence requirements. A cleaner tree is not a reason to replace the POWL, and a tree-conversion exception must remain visible in the report.
+
+Future edits should be made in the POWL, followed by regeneration of every derivative and a new validation run. Round-tripped BPMN or Petri nets should not automatically be fed back as new authoritative sources. Stable activity identifiers/labels, version pinning, and invariant-report diffs should be used to detect drift. If an external BPMN edit is unavoidable, treat it as a proposed new source requiring manual semantic review and explicit migration, not as a lossless round trip.
+
+# 9. Residual Uncertainty
+
+Even if every implemented test passes, the following claims remain unestablished:
+
+1. **Unbounded behavioral equivalence:** The exploration covers at most two Configure Trial iterations and finite visible/silent/step bounds. It does not prove equality of the infinite languages generated by arbitrary loop repetition.
+2. **True concurrency or causal equivalence:** Visible-trace sets, footprints, and reachability counts do not prove identical independence relations. An arbitrary interleaving construction can sometimes mimic the same visible orders.
+3. **Internal silent-state equivalence:** Hiding tau conceals branch choices, silent marking changes, and some synchronization behavior. Visible optionality does not prove identical internal execution or absence of all silent-cycle risks.
+4. **Freedom from common-mode converter errors:** Round tripping through the same PM4Py installation can be self-consistent while sharing incorrect assumptions in both conversion directions. It is not independent confirmation of BPMN-standard or source-POWL semantics.
+5. **Complete stakeholder comprehension:** Passing behavioral tests cannot establish that readers will interpret gateways, silent nodes, loop graphics, or layout correctly.
+6. **Properties outside the model:** The tests say nothing about data conditions, timing, resources, organizational assignments, or other perspectives not represented in the source POWL.
