@@ -602,6 +602,7 @@ _REASONING_PATTERNS = (
     r"mercury-3(?:-|$)",
     r"haiku-5\.5(?:-|$)",
     r"mistral-large-4-0(?:-|$)",
+    r"mistral-5(?:-|$)",
     r"kimi-k3\.1-pro(?:-|$)",
     r"minimax-m3\.1-flash(?:-|$)",
     r"minimax-m4(?:-|$)",
@@ -627,6 +628,7 @@ _HIDDEN_REASONING_PATTERNS = (
     r"sonnet-5\.5(?:-|$)",
     r"mercury-3(?:-|$)",
     r"mistral-large-4-0(?:-|$)",
+    r"mistral-5(?:-|$)",
 )
 
 
