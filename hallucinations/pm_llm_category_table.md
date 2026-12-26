@@ -8,12 +8,12 @@ Aggregated hallucination counts across all LLMs, organized by PM-LLM benchmark c
 | 1b. Context Omission | 18 | 14 | 11 | 2 | 1 | 17 | 22 | 36 | 121 |
 | 1c. Prompt Contradiction | 6 | 3 | 4 | 2 | 2 | 2 | 24 | 6 | 49 |
 | 2a. Concept Fabrication | 15 | 11 | 14 | 35 | 5 | 7 | 36 | 10 | 133 |
-| 2b. Spurious Numeric | 114 | 69 | 56 | 37 | 17 | 58 | 98 | 94 | 543 |
+| 2b. Spurious Numeric | 114 | 70 | 56 | 37 | 17 | 60 | 98 | 94 | 546 |
 | 2c. False Citation | 4 | 2 | 2 | 19 | 2 | 0 | 13 | 7 | 49 |
-| 3a. Unsupported Leap | 271 | 165 | 115 | 101 | 65 | 264 | 284 | 297 | 1562 |
-| 3b. Self Contradiction | 44 | 61 | 73 | 58 | 50 | 51 | 62 | 35 | 434 |
+| 3a. Unsupported Leap | 271 | 167 | 115 | 101 | 65 | 264 | 286 | 298 | 1567 |
+| 3b. Self Contradiction | 46 | 61 | 73 | 59 | 50 | 52 | 62 | 35 | 438 |
 | 3c. Circular Reasoning | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 2 |
 | 4a. Syntax Error | 2 | 4 | 6 | 1 | 1 | 7 | 35 | 1 | 57 |
 | 4b. Model Semantics Breach | 22 | 7 | 35 | 20 | 8 | 8 | 49 | 10 | 159 |
 | 4c. Visual Description Mismatch | 0 | 1 | 4 | 0 | 0 | 0 | 0 | 2 | 7 |
-| **Total** | **512** | **347** | **329** | **276** | **154** | **414** | **629** | **504** | **3165** |
+| **Total** | **514** | **350** | **329** | **277** | **154** | **417** | **631** | **505** | **3177** |
